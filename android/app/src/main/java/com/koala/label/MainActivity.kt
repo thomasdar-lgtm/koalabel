@@ -5,6 +5,10 @@ import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +37,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -107,7 +113,7 @@ class MainActivity : ComponentActivity() {
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null)
                 fileCb = cb
-                return try { pickPdf.launch(arrayOf("application/pdf")); true } catch (e: Exception) { fileCb = null; false }
+                return try { pickPdf.launch(arrayOf("application/pdf", "image/*")); true } catch (e: Exception) { fileCb = null; false }
             }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -171,12 +177,14 @@ class MainActivity : ComponentActivity() {
         i.action = Intent.ACTION_MAIN   // ne pas réimporter au retour dans l'appli
         thread {
             for (u in uris) runCatching {
-                val bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
-                var name = "bordereau.pdf"
+                var bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
+                var mime = sniff(bytes) ?: contentResolver.getType(u) ?: i.type ?: "application/pdf"
+                var name = if (mime.startsWith("image/")) "image" else "bordereau.pdf"
                 contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst() && !c.isNull(0)) name = c.getString(0)
                 }
-                synchronized(pending) { pending += JSONObject().put("name", name).put("b64", Base64.encodeToString(bytes, Base64.NO_WRAP)) }
+                if (mime.startsWith("image/")) prepareImage(bytes, mime).let { bytes = it.first; mime = it.second }
+                addPending(name, mime, bytes)
             }.onFailure { toast("Impossible de lire ce fichier") }
             runOnUiThread { deliverPending() }
         }
@@ -184,7 +192,7 @@ class MainActivity : ComponentActivity() {
 
     /** Lien partagé (bordereau ouvert dans Chrome) : on télécharge le PDF. */
     private fun fetchLink(link: String) {
-        toast("Téléchargement du bordereau…")
+        toast("Téléchargement…")
         thread {
             val host = runCatching { Uri.parse(link).host }.getOrNull() ?: "?"
             try {
@@ -204,17 +212,73 @@ class MainActivity : ComponentActivity() {
                     if (code != 200) throw IllegalStateException("HTTP $code")
                     break
                 }
-                val bytes = c.inputStream.use { it.readBytes() }
+                var bytes = c.inputStream.use { it.readBytes() }
                 c.disconnect()
-                if (bytes.size < 5 || String(bytes, 0, 5, Charsets.ISO_8859_1) != "%PDF-") throw IllegalStateException("pas un PDF")
+                var mime = sniff(bytes) ?: throw IllegalStateException("ni PDF ni image")
                 var name = url.path.substringAfterLast('/').substringBefore('?')
-                if (!name.lowercase().endsWith(".pdf")) name = "bordereau.pdf"
-                synchronized(pending) { pending += JSONObject().put("name", name).put("b64", Base64.encodeToString(bytes, Base64.NO_WRAP)) }
+                if (mime == "application/pdf") { if (!name.lowercase().endsWith(".pdf")) name = "bordereau.pdf" }
+                else { if (name.isBlank()) name = "image"; prepareImage(bytes, mime).let { bytes = it.first; mime = it.second } }
+                addPending(name, mime, bytes)
                 runOnUiThread { deliverPending() }
             } catch (e: Exception) {
                 toast("Bordereau non récupéré ($host : ${e.message}). Télécharge-le puis partage le fichier.")
             }
         }
+    }
+
+    private fun addPending(name: String, mime: String, bytes: ByteArray) {
+        synchronized(pending) {
+            pending += JSONObject().put("name", name).put("type", mime).put("b64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+        }
+    }
+
+    /** Type réel d'après les premiers octets (PDF, PNG, JPEG, GIF, WEBP) ; null si inconnu. */
+    private fun sniff(b: ByteArray): String? {
+        fun at(i: Int, s: String) = b.size >= i + s.length && String(b, i, s.length, Charsets.ISO_8859_1) == s
+        return when {
+            at(0, "%PDF-") -> "application/pdf"
+            b.size > 3 && b[0] == 0x89.toByte() && at(1, "PNG") -> "image/png"
+            b.size > 2 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() -> "image/jpeg"
+            at(0, "GIF8") -> "image/gif"
+            at(0, "RIFF") && at(8, "WEBP") -> "image/webp"
+            else -> null
+        }
+    }
+
+    /**
+     * Image libre : la page ne lit que PNG/JPEG/WEBP/GIF/BMP et n'a pas besoin de plus de 2400 px
+     * (l'étiquette fait 800 × 1200 points). Les photos HEIC ou très grandes sont décodées ici,
+     * remises à l'endroit (EXIF) et réduites.
+     */
+    private fun prepareImage(bytes: ByteArray, mime: String): Pair<ByteArray, String> {
+        val max = 2400
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        val w = o.outWidth; val h = o.outHeight
+        val readable = mime in setOf("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp")
+        if (readable && w > 0 && maxOf(w, h) <= max) return bytes to mime
+        if (w <= 0) return bytes to mime
+        var sample = 1
+        while (maxOf(w, h) / (sample * 2) >= max) sample *= 2
+        var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return bytes to mime
+        val turn = runCatching {
+            when (ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        }.getOrDefault(0f)
+        val k = minOf(1f, max.toFloat() / maxOf(bmp.width, bmp.height))
+        if (k < 1f || turn != 0f) {
+            val m = Matrix().apply { postScale(k, k); postRotate(turn) }
+            bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        }
+        val png = bmp.hasAlpha()
+        val out = ByteArrayOutputStream()
+        bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, out)
+        return out.toByteArray() to (if (png) "image/png" else "image/jpeg")
     }
 
     private fun deliverPending() {
