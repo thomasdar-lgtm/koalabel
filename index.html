@@ -177,7 +177,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1136,12 +1136,25 @@ window.__koaPending = () => {
 };
 // Impression automatique (réglage) : seulement pour un bordereau reçu par Partager
 async function autoPrintShared(files) {
+  while (busy) await new Promise(r => setTimeout(r, 200));   // conversion précédente pas finie : on attend au lieu d'ignorer
   await addFiles(files);
   if (!settings.autoPrint || !CAN_PRINT) return;
-  const ok = items.filter(i => !i.error && i.blob);
-  const btn = document.querySelector('[data-act=print]');
-  // une image libre attend toujours qu'on ait vu l'aperçu
-  if (ok.length === 1 && ok[0].kind !== 'image' && btn && !btn.disabled) printBlob(ok[0].blob, btn);
+  if (items.some(i => i.kind === 'image')) return;   // une image libre attend toujours qu'on ait vu l'aperçu
+  // seules les pages avec un code-barres comptent : la page d'instructions d'un PDF n'empêche plus l'impression
+  let ok = items.filter(i => !i.error && i.blob && i.include);
+  // plusieurs pages retenues : on garde celle qui ressemble le plus à un bordereau (cadre + transporteur reconnu)
+  if (ok.length > 1) {
+    const score = i => (i.ana && i.ana.framed ? 2 : 0) + (i.carrier && i.carrier !== 'autre' ? 1 : 0);
+    const best = Math.max(...ok.map(score));
+    ok = ok.filter(i => score(i) === best);
+  }
+  if (ok.length !== 1) {
+    setStatus(ok.length ? 'Plusieurs étiquettes : touche Imprimer sur la bonne' : 'Aucun bordereau repéré : vérifie l\'aperçu puis touche Imprimer');
+    return;
+  }
+  const btn = document.querySelector(`.card[data-id="${ok[0].id}"] [data-act=print]`);
+  if (btn && !btn.disabled) printBlob(ok[0].blob, btn);
+  else setStatus('Impression automatique impossible : touche Imprimer');
 }
 // bouton Retour d'Android : ferme d'abord la fenêtre ouverte
 window.__koaBack = () => {
