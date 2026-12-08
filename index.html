@@ -140,6 +140,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <div class="shead"><b>Réglages</b><button class="btn s" id="closeSet" aria-label="Fermer">✕</button></div>
     <div class="line"><span>Marge</span><input type="range" id="margin" min="0" max="6" step="0.5"><b id="marginV"></b></div>
     <div class="line" id="autoLine" hidden><label class="chk" for="autoPrint">Impression automatique des bordereaux partagés</label><input type="checkbox" id="autoPrint" class="chk"></div>
+    <div class="line" id="kcLine" hidden><label class="chk" for="kcOn">Ajouter les envois à Koalacolis</label><input type="checkbox" id="kcOn" class="chk"></div>
     <div class="line"><span>Recadrages mémorisés</span><span id="presets" class="hint"></span></div>
     <div class="line"><span>Application</span><button class="btn s" id="reloadApp">Recharger l'app</button></div>
   </div>
@@ -177,7 +178,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6.3';
+const APP_VERSION = '1.6.4';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -202,7 +203,7 @@ const LS_SETTINGS = 'koalabel.settings.v1';
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } }
 let presets = lsGet(LS_PRESETS, {});
-let settings = Object.assign({ margin: 2, autoPrint: false }, lsGet(LS_SETTINGS, {}));
+let settings = Object.assign({ margin: 2, autoPrint: false, koalacolis: true }, lsGet(LS_SETTINGS, {}));
 
 /* ---------- État ---------- */
 const sources = [];   // { name, bytes }
@@ -223,6 +224,35 @@ function detectCarrier(text, creator) {
   if (tn.includes('mondialrelay') || tn.includes('inpost')) return 'mondialrelay';
   if (t.includes('coup de ciseaux') || t.includes('imprime l’étiquette') || t.includes("imprime l'étiquette")) return 'vinted';
   return 'autre';
+}
+
+/* ---------- Koalacolis : numéro de suivi + code postal du destinataire (1.6.4) ---------- */
+function extractTracking(text, carrier) {
+  const t = text.replace(/\s+/g, ' ');
+  if (carrier === 'mondialrelay') {
+    // code-barres de 26 chiffres : le n° d'expédition est aux positions 3 à 10 (ex. 56 17907334 0101008533267930)
+    let m = t.match(/(?:^|\D)\d{2}(\d{8})\d{16}(?:\D|$)/); if (m) return m[1];
+    m = t.match(/exp[ée]dition\D{0,40}?(\d{12}|\d{10}|\d{8})(?!\d)/i); if (m) return m[1];
+  }
+  if (carrier === 'chronopost') { const m = t.match(/\b([A-Z]{2}\d{9}[A-Z]{2})\b/); if (m) return m[1]; }
+  if (carrier === 'colissimo') { const m = t.match(/\b(\d[A-Z]\d{11})\b/) || t.match(/\b([A-Z]{2}\d{9}FR)\b/); if (m) return m[1]; }
+  return '';
+}
+// « 17200 ROYAN » (ville en majuscules) ; l'expéditeur « FR-40465 » ou « 40465 Pontonx… » est écarté
+function extractCP(text) {
+  const t = text.replace(/\s+/g, ' ');
+  const re = /(?:^|[^\d-])(\d{5}) +([A-ZÀ-Ü][A-ZÀ-Ü' -]{2,})/g;
+  const all = [...t.matchAll(re)];
+  const d = t.search(/destinataire|receiver/i);
+  const after = d >= 0 ? all.find(m => m.index > d) : null;
+  return (after || all[0] || [])[1] || '';
+}
+const KC_CARRIER = { mondialrelay: 'MONDIAL', chronopost: 'CHRONOPOST', colissimo: 'LAPOSTE' };
+const kcSent = new Set();
+function sendKoalacolis(it) {
+  if (!it.track || !settings.koalacolis || !NATIVE || !window.KoaNative || !KoaNative.hasKoalacolis || !KoaNative.hasKoalacolis()) return;
+  if (kcSent.has(it.track)) { it.kc = true; return; }
+  try { KoaNative.koalacolis(it.track, KC_CARRIER[it.carrier] || '', it.cp || '', it.who || ''); kcSent.add(it.track); it.kc = true; } catch (e) { }
 }
 
 /* ---------- Analyse d'image ---------- */
@@ -727,6 +757,8 @@ async function processPage(doc, p, si, name, creator) {
     textItems, ana, view,
     carrier: detectCarrier(text, creator), who: extractName(raw), crop: null, rot: 0, source: 'auto', include: true
   };
+  it.track = extractTracking(text, it.carrier); it.cp = extractCP(text);
+  sendKoalacolis(it);
   applyCrop(it);
   it.include = ana.hasBarcode || it.source === 'preset';
   it.note = ana.hasBarcode ? '' : 'Aucun code-barres repéré sur cette page';
@@ -812,6 +844,7 @@ function renderCard(it) {
     <canvas class="prev" width="300" height="450"></canvas>
     <div class="acts">${actionsHtml(!!it.blob)}</div>
     ${it.note ? `<div class="row"><span class="tag warn">${esc(it.note)}</span></div>` : ''}
+    ${it.kc ? `<div class="row"><span class="tag">Ajouté à Koalacolis · ${esc(it.track)}${it.cp ? ' · ' + esc(it.cp) : ''}</span></div>` : ''}
     <div class="row tools">
       <select data-act="car">${carrierOptions(it.carrier)}</select>
       <button class="ib sm" data-act="rot" title="Pivoter" aria-label="Pivoter">↻</button>
@@ -1377,6 +1410,13 @@ if (NATIVE) {
   $('autoLine').hidden = false;
   $('autoPrint').checked = !!settings.autoPrint;
   $('autoPrint').onchange = e => { settings.autoPrint = e.target.checked; lsSet(LS_SETTINGS, settings); };
+  try {
+    if (window.KoaNative && KoaNative.hasKoalacolis && KoaNative.hasKoalacolis()) {
+      $('kcLine').hidden = false;
+      $('kcOn').checked = !!settings.koalacolis;
+      $('kcOn').onchange = e => { settings.koalacolis = e.target.checked; lsSet(LS_SETTINGS, settings); };
+    }
+  } catch (e) { }
 }
 renderPresets(); refreshHistCount();
 
