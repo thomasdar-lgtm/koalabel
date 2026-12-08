@@ -177,7 +177,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6.2';
+const APP_VERSION = '1.6.3';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -417,6 +417,7 @@ function analyze(data, W, H, pxPerMm) {
   //    Le cadre pointillé relie tout son contenu en un seul bloc, trop grand pour la fusion ci-dessus :
   //    rien n'a été ajouté au code-barres. On prend alors le bloc qui le contient, borné par les lignes de découpe.
   //    Ne s'applique jamais quand la détection normale a trouvé autre chose que le code-barres seul.
+  let split = null;
   if (!framed && box.x0 === seed.px0 && box.y0 === seed.py0 && box.x1 === seed.px1 && box.y1 === seed.py1) {
     let best = null;
     for (const c of list) {
@@ -429,12 +430,24 @@ function analyze(data, W, H, pxPerMm) {
       if (Math.max(a, b) > 230 || Math.min(a, b) > 185 || Math.min(a, b) < 60) continue;
       if (!best || (x1 - x0) * (y1 - y0) < (best.x1 - best.x0) * (best.y1 - best.y0)) best = { x0, y0, x1, y1 };
     }
-    if (best) Object.assign(box, best);
+    if (best) {
+      Object.assign(box, best);
+      // Deux étiquettes côte à côte (Mondial Relay | transporteur du pays) : la colonne vide qui les sépare.
+      // Réduite d'un seul bloc, l'étiquette perd 40 % et ses codes-barres ne passent plus à l'impression thermique.
+      const bw = box.x1 - box.x0, ys = box.y0 + Math.round(5 * pxPerMm), ye = box.y1 - Math.round(5 * pxPerMm);
+      let run = 0, bestRun = 0, bestEnd = -1;
+      for (let x = box.x0 + Math.round(bw * 0.3); x <= box.x0 + Math.round(bw * 0.7); x++) {
+        let cnt = 0;
+        for (let y = ys; y <= ye; y++) cnt += ink[y * W + x];
+        if (cnt <= (ye - ys) * 0.01) { run++; if (run > bestRun) { bestRun = run; bestEnd = x; } } else run = 0;
+      }
+      if (bestRun >= 3 * pxPerMm) split = (bestEnd - bestRun / 2) / W;
+    }
   }
   const pad = 0.7 * pxPerMm;
   const nb = [clamp((box.x0 - pad) / W, 0, 1), clamp((box.y0 - pad) / H, 0, 1), clamp((box.x1 + 1 + pad) / W, 0, 1), clamp((box.y1 + 1 + pad) / H, 0, 1)];
   const bar = hasBarcode ? { x: ((seed.bx / seed.bar) + 0.5) * C / W, y: ((seed.by / seed.bar) + 0.5) * C / H } : null;
-  return { box: nb, hasBarcode, framed, bar, grid: { occ, bc, gw, gh, C, W, H, pxPerMm } };
+  return { box: nb, hasBarcode, framed, bar, split, grid: { occ, bc, gw, gh, C, W, H, pxPerMm } };
 }
 
 // Resserre un recadrage mémorisé sur le contenu réel (ne l'agrandit jamais)
@@ -655,7 +668,7 @@ async function addFiles(fileList) {
       let creator = '';
       try { const md = await doc.getMetadata(); creator = (md.info && (md.info.Creator || '')) || ''; } catch (e) { }
       const made = [];
-      for (let p = 1; p <= doc.numPages; p++) made.push(await processPage(doc, p, si, f.name, creator));
+      for (let p = 1; p <= doc.numPages; p++) made.push(...(await processPage(doc, p, si, f.name, creator)));
       await doc.destroy();
       for (const it of made) await update(it);
     } catch (e) {
@@ -719,8 +732,26 @@ async function processPage(doc, p, si, name, creator) {
   it.note = ana.hasBarcode ? '' : 'Aucun code-barres repéré sur cette page';
   page.cleanup();
   items.push(it);
+  if (it.source === 'auto' && ana.split != null) return [it, await splitHalves(it)];
   renderCard(it);
-  return it;
+  return [it];
+}
+// Étiquette internationale (deux étiquettes côte à côte) : une étiquette 100×150 par moitié, presque en taille réelle
+async function splitHalves(it) {
+  const b = it.ana.box, x = it.ana.split;
+  const it2 = Object.assign({}, it, { id: ++uid, textItems: it.textItems });
+  try { it2.view = await createImageBitmap(it.view); } catch (e) { }
+  it.crop = trimCrop(it.ana.grid, [b[0], b[1], x, b[3]]);
+  it2.crop = trimCrop(it.ana.grid, [x, b[1], b[2], b[3]]);
+  it.pair = it2.pair = it.id;
+  it.part = 1; it2.part = 2;
+  for (const o of [it, it2]) {
+    o.rot = autoRotation(o, o.crop);
+    o.note = `Partie ${o.part}/2 : colle les deux étiquettes côte à côte sur le colis`;
+  }
+  items.push(it2);
+  renderCard(it); renderCard(it2);
+  return it2;
 }
 
 /* ---------- Dessin d'une étiquette (aperçu / secours raster) ---------- */
@@ -792,7 +823,7 @@ function renderCard(it) {
   const sh = el.querySelector('[data-act=share]');
   if (sh) sh.onclick = () => it.blob && shareBlob(it.blob, it.fname);
   const pr = el.querySelector('[data-act=print]');
-  if (pr) pr.onclick = () => it.blob && printBlob(it.blob, pr);
+  if (pr) pr.onclick = () => it.blob && printBlob(it.blob, pr, null, !!it.pair);
   el.querySelector('[data-act=dl]').onclick = () => it.blob && downloadBlob(it.blob, it.fname);
   el.querySelector('[data-act=car]').onchange = e => {
     it.carrier = e.target.value;
@@ -1027,7 +1058,8 @@ const CARRIER_SLUG = { mondialrelay: 'mondial-relay', chronopost: 'chronopost', 
 function fileNameFor(it) {
   const d = new Date(it.created), p = n => String(n).padStart(2, '0');
   const who = (it.who || '').replace(/[\\/:*?"<>|]/g, '').trim();
-  return who ? `${who} - ${p(d.getDate())}-${p(d.getMonth() + 1)}.pdf` : `${CARRIER_SLUG[it.carrier] || 'etiquette'}-${stamp(it.created)}.pdf`;
+  const part = it.part ? ` (${it.part}-2)` : '';
+  return who ? `${who} - ${p(d.getDate())}-${p(d.getMonth() + 1)}${part}.pdf` : `${CARRIER_SLUG[it.carrier] || 'etiquette'}-${stamp(it.created)}${part}.pdf`;
 }
 function stamp(t) {
   const d = new Date(t), p = n => String(n).padStart(2, '0');
@@ -1111,7 +1143,7 @@ async function btConnect() {
     btChr = await (await server.getPrimaryService(BT_SVC)).getCharacteristic(BT_CHR);
   } catch (e) { btDev = null; btChr = null; throw new Error('imprimante introuvable. Allume-la, puis touche à nouveau Imprimer'); }
 }
-async function labelToTspl(blob) {
+async function labelToTspl(blob, thinBars = false) {
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
   try {
     const page = await doc.getPage(1), vp1 = page.getViewport({ scale: 1 });
@@ -1120,12 +1152,36 @@ async function labelToTspl(blob) {
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, PR_W, PR_H);
     await page.render({ canvasContext: x, viewport: vp }).promise;
     const d = x.getImageData(0, 0, PR_W, PR_H).data, wb = PR_W / 8, bits = new Uint8Array(wb * PR_H).fill(0xff);
-    for (let yy = 0; yy < PR_H; yy++) for (let xx = 0; xx < PR_W; xx++) {
-      const i = (yy * PR_W + xx) * 4;
-      if (((d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8) < 160) bits[yy * wb + (xx >> 3)] &= ~(0x80 >> (xx & 7));
-    }
+    const blk = new Uint8Array(PR_W * PR_H);
+    for (let i = 0; i < blk.length; i++) { const j = i * 4; blk[i] = ((d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8) < 160 ? 1 : 0; }
+    if (thinBars) thinBarcode(blk);
+    for (let yy = 0; yy < PR_H; yy++) for (let xx = 0; xx < PR_W; xx++)
+      if (blk[yy * PR_W + xx]) bits[yy * wb + (xx >> 3)] &= ~(0x80 >> (xx & 7));
     return btConcat(btEnc('SIZE 100 mm,150 mm\r\nDIRECTION 1\r\nCLS\r\n'), btEnc(`BITMAP 0,0,${wb},${PR_H},0,`), bits, btEnc('\r\nPRINT 1\r\n'));
   } finally { doc.destroy(); }
+}
+// Compense l'élargissement des barres à la chauffe : chaque barre verticale haute (≥ 7,5 mm)
+// perd 1 point à droite. Testé sur l'étiquette Irlande : codes lus nets et avec 1 point d'élargissement.
+function thinBarcode(blk) {
+  const W = PR_W, H = PR_H, tall = new Uint8Array(W * H);
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; ) {
+      if (!blk[y * W + x]) { y++; continue; }
+      let e = y; while (e < H && blk[e * W + x]) e++;
+      if (e - y >= 60) for (let k = y; k < e; k++) tall[k * W + x] = 1;
+      y = e;
+    }
+  }
+  for (let y = 0; y < H; y++) {
+    const o = y * W;
+    for (let x = 0; x < W; ) {
+      if (!blk[o + x]) { x++; continue; }
+      let e = x, all = true;
+      while (e < W && blk[o + e]) { if (!tall[o + e]) all = false; e++; }
+      if (all && e - x >= 2) blk[o + e - 1] = 0;
+      x = e;
+    }
+  }
 }
 /* ---------- Pont avec l'appli Android ---------- */
 function u8ToB64(u8) {
@@ -1166,6 +1222,13 @@ async function autoPrintShared(files) {
     const best = Math.max(...ok.map(score));
     ok = ok.filter(i => score(i) === best);
   }
+  if (ok.length === 2 && ok[0].pair && ok[0].pair === ok[1].pair) {
+    for (const o of ok) {
+      const btn = document.querySelector(`.card[data-id="${o.id}"] [data-act=print]`);
+      if (btn && !btn.disabled) await printBlob(o.blob, btn, null, true);
+    }
+    return;
+  }
   if (ok.length !== 1) {
     setStatus(ok.length ? 'Plusieurs étiquettes : touche Imprimer sur la bonne' : 'Aucun bordereau repéré : vérifie l\'aperçu puis touche Imprimer');
     return;
@@ -1181,14 +1244,14 @@ window.__koaBack = () => {
   return false;
 };
 
-async function printBlob(blob, btn, ready = null) {
+async function printBlob(blob, btn, ready = null, thinBars = false) {
   if (printing) return;
   printing = true; clearTimeout(btFreeT); btFreeT = null;
   const html = btn.innerHTML; btn.disabled = true; btn.textContent = 'Impression…';
   try {
-    if (NATIVE) { await nativePrint(ready || await labelToTspl(blob)); setStatus(''); return; }
+    if (NATIVE) { await nativePrint(ready || await labelToTspl(blob, thinBars)); setStatus(''); return; }
     await btConnect();
-    const job = ready || await labelToTspl(blob);
+    const job = ready || await labelToTspl(blob, thinBars);
     try { for (let i = 0; i < job.length; i += PR_PKT) await btChr.writeValueWithoutResponse(job.slice(i, i + PR_PKT)); }
     catch (e) { btChr = null; throw new Error('envoi interrompu. Éteins puis rallume l\'imprimante avant de réessayer'); }
     setStatus('');
