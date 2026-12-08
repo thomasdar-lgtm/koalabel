@@ -410,5 +410,18 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun version(): String = BuildConfig.VERSION_NAME
+
+        /** Koalacolis installé ? */
+        @JavascriptInterface
+        fun hasKoalacolis(): Boolean = runCatching { packageManager.getPackageInfo("com.koala.colis", 0); true }.getOrDefault(false)
+
+        /** Transmet l'envoi à Koalacolis, qui l'ajoute sans s'ouvrir. */
+        @JavascriptInterface
+        fun koalacolis(n: String, carrier: String, cp: String, name: String) {
+            sendBroadcast(
+                android.content.Intent("com.koala.colis.AJOUT_ENVOI").setPackage("com.koala.colis")
+                    .putExtra("n", n).putExtra("transporteur", carrier).putExtra("cp", cp).putExtra("nom", name)
+            )
+        }
     }
 }
