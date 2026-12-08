@@ -139,7 +139,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
+        pendingApk?.let { pendingApk = null; installNow(it); return }
         checkUpdate(false)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        resumed = false
     }
 
     override fun onStop() {
@@ -311,6 +318,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var resumed = false
+    private var pendingApk: File? = null
+
+    private fun installNow(f: File) = runCatching { Updater.install(this, f) }.onFailure { toast("Installation impossible") }
+
     private fun installUpdate() {
         val info = update ?: run { checkUpdate(true); return }
         if (downloading) return
@@ -326,7 +338,9 @@ class MainActivity : ComponentActivity() {
             downloading = false
             js("window.__koaUpdProgress&&__koaUpdProgress(-1)")
             if (f == null) toast("Téléchargement impossible, vérifie ta connexion")
-            else runCatching { Updater.install(this, f) }.onFailure { toast("Installation impossible") }
+            // Appli quittée pendant le téléchargement : Android interdit d'ouvrir l'installation en arrière-plan,
+            // on la garde pour le retour dans l'appli
+            else runOnUiThread { if (resumed) installNow(f) else pendingApk = f }
         }
     }
 
