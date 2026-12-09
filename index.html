@@ -178,7 +178,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6.5';
+const APP_VERSION = '1.6.6';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -229,23 +229,35 @@ function detectCarrier(text, creator) {
 /* ---------- Koalacolis : numéro de suivi + code postal du destinataire (1.6.4) ---------- */
 function extractTracking(text, carrier) {
   const t = text.replace(/\s+/g, ' ');
+  // Chiffres séparés par des espaces (« 8B 0016710389 7 ») : on les recolle pour chercher
+  const j = t.replace(/(\d) (?=\d)/g, '$1');
   if (carrier === 'mondialrelay') {
     // code-barres de 26 chiffres : le n° d'expédition est aux positions 3 à 10 (ex. 56 17907334 0101008533267930)
-    let m = t.match(/(?:^|\D)\d{2}(\d{8})\d{16}(?:\D|$)/); if (m) return m[1];
+    let m = j.match(/(?:^|\D)\d{2}(\d{8})\d{16}(?:\D|$)/); if (m) return m[1];
     m = t.match(/exp[ée]dition\D{0,40}?(\d{12}|\d{10}|\d{8})(?!\d)/i); if (m) return m[1];
   }
-  if (carrier === 'chronopost') { const m = t.match(/\b([A-Z]{2}\d{9}[A-Z]{2})\b/); if (m) return m[1]; }
-  if (carrier === 'colissimo') { const m = t.match(/\b(\d[A-Z]\d{11})\b/) || t.match(/\b([A-Z]{2}\d{9}FR)\b/); if (m) return m[1]; }
+  if (carrier === 'chronopost') { const m = t.match(/\b([A-Z]{2}) ?(\d{3}) ?(\d{3}) ?(\d{3}) ?([A-Z]{2})\b/); if (m) return m.slice(1).join(''); }
+  if (carrier === 'colissimo') {
+    // « 8B 0016710389 7 » ou « 6A12345678901 » (chiffre + lettre + 11 chiffres)
+    const m = t.match(/(?:^|[^0-9A-Z])(\d[A-Z])((?: ?\d){11})(?![0-9])/) || t.match(/\b([A-Z]{2}) ?(\d{3}) ?(\d{3}) ?(\d{3}) ?(FR)\b/);
+    if (m) return m.slice(1).join('').replace(/ /g, '');
+  }
   return '';
 }
-// « 17200 ROYAN » (ville en majuscules) ; l'expéditeur « FR-40465 » ou « 40465 Pontonx… » est écarté
+// Code postal du destinataire : « 25000 BESANCON » (ville en majuscules).
+// L'expéditeur (code juste après « Expéditeur » / « Adresse de l'expéditeur ») est écarté ;
+// s'il reste plusieurs codes, on prend celui qui revient le plus souvent (le destinataire est répété sur l'étiquette).
 function extractCP(text) {
   const t = text.replace(/\s+/g, ' ');
+  const sender = new Set();
+  for (const m of t.matchAll(/exp[ée]diteur|sender/gi)) {
+    const z = t.slice(m.index, m.index + 200).match(/(\d{5})(?!\d)/); if (z) sender.add(z[1]);
+  }
   const re = /(?:^|[^\d-])(\d{5}) +([A-ZÀ-Ü][A-ZÀ-Ü' -]{2,})/g;
-  const all = [...t.matchAll(re)];
-  const d = t.search(/destinataire|receiver/i);
-  const after = d >= 0 ? all.find(m => m.index > d) : null;
-  return (after || all[0] || [])[1] || '';
+  const cands = [...t.matchAll(re)].map(m => m[1]).filter(c => !sender.has(c));
+  if (!cands.length) return '';
+  const count = c => (t.match(new RegExp('(?:^|\\D)' + c + '(?!\\d)', 'g')) || []).length;
+  return [...new Set(cands)].sort((a, b) => count(b) - count(a))[0];
 }
 const KC_CARRIER = { mondialrelay: 'MONDIAL', chronopost: 'CHRONOPOST', colissimo: 'LAPOSTE' };
 const kcSent = new Set();
