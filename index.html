@@ -72,6 +72,11 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .hinfo b{display:block;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hinfo span{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hempty{color:var(--mut);text-align:center;margin-top:30vh}
+.hrow .hsee{display:flex;gap:12px;align-items:center;flex:1;min-width:0;cursor:pointer}
+#viewer{z-index:60}
+.vbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;padding:12px}
+.vbody canvas{margin:auto;background:#fff;border-radius:6px;box-shadow:0 4px 20px #0008;cursor:zoom-in}
+.vbody.zoom canvas{cursor:zoom-out}
 .drop.busy{opacity:.5;pointer-events:none}
 .gear{position:relative;width:42px;height:42px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;padding:0}
 .gear svg{width:22px;height:22px}
@@ -146,6 +151,11 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
   </div>
 </div>
 
+<div class="modal" id="viewer">
+  <div class="mhead"><b id="vTitle">Étiquette</b><button class="btn s" id="closeViewer" aria-label="Fermer">✕</button></div>
+  <div class="vbody" id="vBody"><canvas id="vCanvas"></canvas></div>
+</div>
+
 <div class="modal" id="hist">
   <div class="mhead"><b>Historique</b><button class="btn s" id="closeHist" aria-label="Fermer">✕</button></div>
   <div class="hlist" id="hlist"></div>
@@ -178,7 +188,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6.6';
+const APP_VERSION = '1.6.7';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1047,7 +1057,7 @@ $('mOk').onclick = () => {
 };
 function closeEditor() { $('modal').classList.remove('on'); ed.it = null; }
 window.addEventListener('resize', () => { if (ed.it) { fitStage(); edDraw(); } });
-document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (ed.it) closeEditor(); else { $('settings').classList.remove('on'); $('hist').classList.remove('on'); } });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (ed.it) closeEditor(); else if (view.rec) closeViewer(); else { $('settings').classList.remove('on'); $('hist').classList.remove('on'); } });
 
 /* ---------- Génération du PDF 100×150 ---------- */
 async function buildPdf(sel = items.filter(i => i.include && !i.error)) {
@@ -1285,6 +1295,7 @@ async function autoPrintShared(files) {
 // bouton Retour d'Android : ferme d'abord la fenêtre ouverte
 window.__koaBack = () => {
   if (ed.it) { closeEditor(); return true; }
+  if (view.rec) { closeViewer(); return true; }
   for (const id of ['settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
   return false;
 };
@@ -1366,16 +1377,54 @@ async function renderHist() {
   for (const r of recs) {
     const row = document.createElement('div'); row.className = 'hrow';
     const kind = r.carrier === 'image' ? 'Image' : (CARRIERS[r.carrier] || '');
-    row.innerHTML = `<img alt="" src="${r.thumb}"><div class="hinfo"><b>${esc(r.who || kind || 'Étiquette')}</b><span>${r.who ? esc(kind) + ' · ' : ''}${fmtDate(r.created)}</span></div>
+    row.innerHTML = `<div class="hsee" data-a="see"><img alt="" src="${r.thumb}"><div class="hinfo"><b>${esc(r.who || kind || 'Étiquette')}</b><span>${r.who ? esc(kind) + ' · ' : ''}${fmtDate(r.created)}</span></div></div>
       ${CAN_SHARE ? `<button class="ib sm" data-a="share" aria-label="Partager">${I_SHARE}</button>` : ''}
       <button class="ib sm" data-a="dl" aria-label="Télécharger">${I_DL}</button>
       <button class="ib sm" data-a="del" aria-label="Supprimer">${I_DEL}</button>`;
     const sh = row.querySelector('[data-a=share]'); if (sh) sh.onclick = () => shareBlob(r.pdf, r.name);
     row.querySelector('[data-a=dl]').onclick = () => downloadBlob(r.pdf, r.name);
+    row.querySelector('[data-a=see]').onclick = () => openViewer(r);
     twoTap(row.querySelector('[data-a=del]'), 'Suppr. ?', async () => { try { await dbDel(r.id); } catch (e) { } renderHist(); refreshHistCount(); });
     list.appendChild(row);
   }
 }
+/* ---------- Aperçu d'une étiquette de l'historique (lecture seule) ---------- */
+// Affiche le PDF enregistré tel quel ; toucher l'étiquette l'agrandit ×2 pour lire les petits détails.
+const view = { rec: null, seq: 0 };
+async function openViewer(r) {
+  view.rec = r;
+  $('vTitle').textContent = r.who || r.name || 'Étiquette';
+  $('vBody').classList.remove('zoom');
+  $('viewer').classList.add('on');
+  await paintViewer();
+}
+async function paintViewer() {
+  const r = view.rec, seq = ++view.seq, body = $('vBody'), cv = $('vCanvas');
+  if (!r) return;
+  const cs = getComputedStyle(body);
+  const aw = body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const ah = body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  let doc = null;
+  try {
+    doc = await pdfjsLib.getDocument({ data: new Uint8Array(await r.pdf.arrayBuffer()), isEvalSupported: false }).promise;
+    const page = await doc.getPage(1), vp1 = page.getViewport({ scale: 1 });
+    const fit = Math.min(aw / vp1.width, ah / vp1.height) * (body.classList.contains('zoom') ? 2 : 1);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const vp = page.getViewport({ scale: fit * dpr });
+    const off = document.createElement('canvas'); off.width = Math.round(vp.width); off.height = Math.round(vp.height);
+    const x = off.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, off.width, off.height);
+    await page.render({ canvasContext: x, viewport: vp }).promise;
+    if (seq !== view.seq) return;
+    cv.width = off.width; cv.height = off.height;
+    cv.style.width = Math.round(vp1.width * fit) + 'px'; cv.style.height = Math.round(vp1.height * fit) + 'px';
+    cv.getContext('2d').drawImage(off, 0, 0);
+  } catch (e) { console.warn('Aperçu historique', e); }
+  finally { if (doc) doc.destroy(); }
+}
+function closeViewer() { $('viewer').classList.remove('on'); view.rec = null; view.seq++; const cv = $('vCanvas'); cv.width = cv.height = 0; }
+$('closeViewer').onclick = closeViewer;
+$('vCanvas').onclick = () => { $('vBody').classList.toggle('zoom'); paintViewer(); };
+window.addEventListener('resize', () => { if (view.rec) paintViewer(); });
 $('openHist').onclick = () => { $('hist').classList.add('on'); renderHist(); };
 $('closeHist').onclick = () => $('hist').classList.remove('on');
 twoTap($('histClear'), 'Confirmer ?', async () => {
