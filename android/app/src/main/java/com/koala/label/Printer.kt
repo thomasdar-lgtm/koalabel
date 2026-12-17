@@ -147,7 +147,7 @@ class Printer(private val ctx: Context) {
         val saved = prefs.getString("addr", null)
         if (saved != null && runCatching { open(adapter.getRemoteDevice(saved)) }.isSuccess) return
         // première fois, ou imprimante changée : on la cherche par son nom
-        val dev = scan(adapter) ?: throw IllegalStateException("imprimante introuvable. Allume-la, puis touche à nouveau Imprimer")
+        val dev = scan(adapter) ?: throw IllegalStateException("imprimante introuvable : éteinte, ou encore connectée à un autre téléphone (ferme KoaLabel ou Labelnize dessus). Puis touche à nouveau Imprimer")
         try { open(dev) } catch (e: Exception) {
             throw IllegalStateException("connexion à l'imprimante impossible. Éteins-la et rallume-la, puis réessaie")
         }
@@ -216,10 +216,19 @@ class Printer(private val ctx: Context) {
             g.writeCharacteristic(c)
         }
 
+    /**
+     * Libère vraiment l'imprimante : on demande la déconnexion, on ATTEND qu'Android la confirme,
+     * puis seulement on ferme. Fermer tout de suite (comme avant) laisse sur certains téléphones
+     * la liaison ouverte : l'imprimante restait prise et invisible pour l'autre téléphone.
+     */
     private fun close() {
         chr = null
         listening = false
-        gatt?.let { runCatching { it.disconnect() }; runCatching { it.close() } }
+        val g = gatt ?: return
         gatt = null
+        events.clear()
+        runCatching { g.disconnect() }
+        runCatching { await("disconnected", 3000) }
+        runCatching { g.close() }
     }
 }
