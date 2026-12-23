@@ -429,13 +429,27 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun hasKoalacolis(): Boolean = runCatching { packageManager.getPackageInfo("com.koala.colis", 0); true }.getOrDefault(false)
 
-        /** Transmet l'envoi à Koalacolis, qui l'ajoute sans s'ouvrir. */
+        /**
+         * Transmet l'envoi à Koalacolis, qui l'ajoute sans s'ouvrir, et attend son accusé de réception.
+         * Renvoie « ok » si Koalacolis a confirmé, sinon « non ». Koalacolis antérieur à 1.23 : simple diffusion, « non ».
+         */
         @JavascriptInterface
-        fun koalacolis(n: String, carrier: String, cp: String, name: String) {
-            sendBroadcast(
-                android.content.Intent("com.koala.colis.AJOUT_ENVOI").setPackage("com.koala.colis")
-                    .putExtra("n", n).putExtra("transporteur", carrier).putExtra("cp", cp).putExtra("nom", name)
-            )
+        fun koalacolis(n: String, carrier: String, cp: String, name: String): String {
+            val extras = android.os.Bundle().apply {
+                putString("n", n); putString("transporteur", carrier); putString("cp", cp); putString("nom", name)
+            }
+            val ok = runCatching {
+                contentResolver.call(android.net.Uri.parse("content://com.koala.colis.envois"), "ajout", null, extras)?.getString("id") != null
+            }.getOrDefault(false)
+            if (ok) return "ok"
+            runCatching {
+                sendBroadcast(
+                    android.content.Intent("com.koala.colis.AJOUT_ENVOI").setPackage("com.koala.colis")
+                        .addFlags(android.content.Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                        .putExtra("n", n).putExtra("transporteur", carrier).putExtra("cp", cp).putExtra("nom", name)
+                )
+            }
+            return "non"
         }
     }
 }
