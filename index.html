@@ -188,7 +188,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6.8';
+const APP_VERSION = '1.6.9';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -271,10 +271,13 @@ function extractCP(text) {
 }
 const KC_CARRIER = { mondialrelay: 'MONDIAL', chronopost: 'CHRONOPOST', colissimo: 'LAPOSTE' };
 const kcSent = new Set();
+// it.kc : 'ok' = Koalacolis a confirmé la réception ; 'non' = pas reçu (Koalacolis en veille…), à réessayer
 function sendKoalacolis(it) {
   if (!it.track || !settings.koalacolis || !NATIVE || !window.KoaNative || !KoaNative.hasKoalacolis || !KoaNative.hasKoalacolis()) return;
-  if (kcSent.has(it.track)) { it.kc = true; return; }
-  try { KoaNative.koalacolis(it.track, KC_CARRIER[it.carrier] || '', it.cp || '', it.who || ''); kcSent.add(it.track); it.kc = true; } catch (e) { }
+  if (kcSent.has(it.track)) { it.kc = 'ok'; return; }
+  let r = '';
+  try { r = String(KoaNative.koalacolis(it.track, KC_CARRIER[it.carrier] || '', it.cp || '', it.who || '')); } catch (e) { }
+  if (r === 'ok') { kcSent.add(it.track); it.kc = 'ok'; } else it.kc = 'non';
 }
 
 /* ---------- Analyse d'image ---------- */
@@ -866,7 +869,8 @@ function renderCard(it) {
     <canvas class="prev" width="300" height="450"></canvas>
     <div class="acts">${actionsHtml(!!it.blob)}</div>
     ${it.note ? `<div class="row"><span class="tag warn">${esc(it.note)}</span></div>` : ''}
-    ${it.kc ? `<div class="row"><span class="tag">Ajouté à Koalacolis · ${esc(it.track)}${it.cp ? ' · ' + esc(it.cp) : ''}</span></div>` : ''}
+    ${(it.kc === 'ok' || it.kc === true) ? `<div class="row"><span class="tag">Ajouté à Koalacolis · ${esc(it.track)}${it.cp ? ' · ' + esc(it.cp) : ''}</span></div>` : ''}
+    ${it.kc === 'non' ? `<div class="row"><button class="tag warn" data-act="kc">Pas reçu par Koalacolis · ${esc(it.track)} · réessayer</button></div>` : ''}
     <div class="row tools">
       <select data-act="car">${carrierOptions(it.carrier)}</select>
       <button class="ib sm" data-act="rot" title="Pivoter" aria-label="Pivoter">↻</button>
@@ -886,6 +890,8 @@ function renderCard(it) {
     update(it);
   };
   el.querySelector('[data-act=rot]').onclick = () => { it.rot = (it.rot + 90) % 360; it.source = 'manual'; update(it); };
+  const kcB = el.querySelector('[data-act=kc]');
+  if (kcB) kcB.onclick = () => { sendKoalacolis(it); renderCard(it); if (it.kc === 'non') setStatus('Toujours pas reçu : ouvre Koalacolis une fois, puis réessaie'); };
   el.querySelector('[data-act=edit]').onclick = () => openEditor(it);
   el.querySelector('[data-act=del]').onclick = () => removeItem(it);
   fitSingle();
