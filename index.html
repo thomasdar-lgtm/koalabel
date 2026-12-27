@@ -80,7 +80,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .drop.busy{opacity:.5;pointer-events:none}
 .nopen{flex:none;margin:8px 0 0;width:100%}
 #niim .nbody{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px;width:100%;max-width:560px;margin:0 auto}
-#nPrev{width:100%;aspect-ratio:240/96;background:#fff;border-radius:8px;image-rendering:pixelated;box-shadow:0 4px 20px #0008}
+#nPrev{width:100%;background:#fff;border-radius:8px;image-rendering:pixelated;box-shadow:0 4px 20px #0008}
 #nText{font:inherit;font-size:18px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical;min-height:84px}
 .nrow{display:flex;align-items:center;gap:10px;font-size:14px}
 .nrow span{flex:1;color:var(--mut)}
@@ -98,7 +98,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 #nConn.on{color:var(--txt)}
 .nrec>b{font-size:13px;color:var(--mut);font-weight:700}
 .nr{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px}
-.nr canvas{width:105px;aspect-ratio:240/96;background:#fff;border-radius:4px;flex:none;image-rendering:pixelated;cursor:pointer}
+.nr canvas{width:105px;background:#fff;border-radius:4px;flex:none;image-rendering:pixelated;cursor:pointer}
 .nr span{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .gear{position:relative;width:42px;height:42px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;padding:0}
 .gear svg{width:22px;height:22px}
@@ -175,7 +175,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 </div>
 
 <div class="modal" id="niim">
-  <div class="mhead"><b>Petite étiquette 14 × 30</b><button class="btn s" id="closeNiim" aria-label="Fermer">✕</button></div>
+  <div class="mhead"><b id="nTitle">Petite étiquette 14 × 30</b><button class="btn s" id="closeNiim" aria-label="Fermer">✕</button></div>
   <div class="nbody">
     <canvas id="nPrev" width="240" height="96"></canvas>
     <textarea id="nText" rows="3" placeholder="Texte ou emojis — une ligne par ligne d'étiquette"></textarea>
@@ -190,6 +190,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
       <select id="nSize" aria-label="Taille du texte"><option value="0">Taille auto</option><option value="1">Petit texte</option><option value="2">Texte moyen</option><option value="3">Grand texte</option></select>
     </div>
     <div class="nrow"><span>Exemplaires</span><button class="ib sm" id="nMinus" aria-label="Moins">−</button><b id="nQty">1</b><button class="ib sm" id="nPlus" aria-label="Plus">+</button></div>
+    <div class="nrow"><span>Rouleau</span><select id="nRoll"></select></div>
     <div class="nrow"><span>Noirceur</span><select id="nDens"><option value="1">Claire</option><option value="2">Normale</option><option value="3">Foncée</option></select></div>
     <div class="nrow"><span id="nConn"><i></i>Niimbot libre</span><button class="btn s" id="nFree" hidden>Libérer</button></div>
     <div class="nrec" id="nRec" hidden><b>Récentes</b><div id="nRecList" class="nrec"></div></div>
@@ -234,7 +235,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.7.4';
+const APP_VERSION = '1.7.5';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1441,13 +1442,25 @@ async function renderHist() {
   }
 }
 /* ---------- Petite étiquette : Niimbot D110 (14 × 30 mm) ---------- */
-// Étiquette vue à l'endroit : 240 × 96 points (30 mm × 12 mm imprimables, 203 dpi).
-// Envoyée tournée comme le fait NiimBlue (« left ») : 240 lignes de 96 points, 1 = noir.
+// Étiquette vue à l'endroit : longueur × 96 points (12 mm imprimables en travers de la tête, 203 dpi = 8 points/mm).
+// Envoyée tournée comme le fait NiimBlue (« left ») : une ligne de 96 points par point de longueur, 1 = noir.
 // Une étiquette = { text, fmt } : le texte et sa mise en forme (gardés ensemble dans les récentes).
-const NW = 240, NH = 96, LS_NIIM = 'koalabel.niim.v1';
+// La longueur dépend du rouleau choisi (14 × 30 validé sur la D110 : 240 lignes).
+const NIIM_ROLLS = ['12x22', '12x30', '12x40', '14x22', '14x28', '14x30', '14x40', '14x50', '15x30', '15x50'];
+const NH = 96, LS_NIIM = 'koalabel.niim.v1';
+let NW = 240;
 const NIIM_FMT = { align: 'c', bold: true, size: 0, frame: false, invert: false };
 const NIIM_SIZES = { 0: 90, 1: 26, 2: 40, 3: 58 };   // taille maximale du texte ; réduite si ça déborde
-const niim = Object.assign({ text: '', qty: 1, dens: 2 }, lsGet(LS_NIIM, {}));
+const niim = Object.assign({ text: '', qty: 1, dens: 2, roll: '14x30' }, lsGet(LS_NIIM, {}));
+if (!NIIM_ROLLS.includes(niim.roll)) niim.roll = '14x30';
+// Rouleau : longueur en points, titre, taille de l'aperçu
+function niimSetRoll(roll) {
+  niim.roll = roll;
+  const [w, l] = roll.split('x').map(Number);
+  NW = l * 8;
+  $('nTitle').textContent = `Petite étiquette ${w} × ${l}`;
+  const cv = $('nPrev'); cv.width = NW; cv.height = NH; cv.style.aspectRatio = `${NW} / ${NH}`;
+}
 niim.fmt = Object.assign({}, NIIM_FMT, niim.fmt || {});
 function niimSpec() { return { text: $('nText').value.replace(/\s+$/, ''), fmt: Object.assign({}, niim.fmt) }; }
 function niimCanvas(spec) {
@@ -1552,7 +1565,7 @@ function niimRenderRecent() {
   list.innerHTML = '';
   for (const t of niimRecent) {
     const row = document.createElement('div'); row.className = 'nr';
-    row.innerHTML = `<canvas width="${NW}" height="${NH}"></canvas><span>${esc(t.text.replace(/\n/g, ' · '))}</span>
+    row.innerHTML = `<canvas width="${NW}" height="${NH}" style="aspect-ratio:${NW}/${NH}"></canvas><span>${esc(t.text.replace(/\n/g, ' · '))}</span>
       <button class="ib sm" data-a="print" title="Réimprimer" aria-label="Réimprimer">${I_PRINT}</button>
       <button class="ib sm" data-a="del" title="Retirer" aria-label="Retirer">✕</button>`;
     const cv = row.querySelector('canvas');
@@ -1593,6 +1606,9 @@ window.__koaNiimState = on => niimShowState(on);
 if (NATIVE && typeof NATIVE.niimPrint === 'function') {
   $('openNiim').hidden = false;
   $('nText').value = niim.text; $('nQty').textContent = niim.qty; $('nDens').value = String(niim.dens);
+  $('nRoll').innerHTML = NIIM_ROLLS.map(r => `<option value="${r}">${r.replace('x', ' × ')} mm</option>`).join('');
+  $('nRoll').value = niim.roll; niimSetRoll(niim.roll);
+  $('nRoll').onchange = e => { niimSetRoll(e.target.value); niimSave(); niimPaint(); niimRenderRecent(); };
   niimShowFmt();
   document.querySelectorAll('#nFmt [data-f]').forEach(b => b.onclick = () => {
     const k = b.dataset.f;
