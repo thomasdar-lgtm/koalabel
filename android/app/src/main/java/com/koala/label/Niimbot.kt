@@ -46,14 +46,32 @@ class Niimbot(private val ctx: Context) {
     private var chr: BluetoothGattCharacteristic? = null
     @Volatile private var printing = false
     @Volatile private var linkLost = false          // imprimante éteinte ou hors de portée depuis la dernière impression
-    /** Prévenu (fil principal) à chaque connexion / déconnexion, pour l'affichage. */
-    var onState: ((Boolean) -> Unit)? = null
+    /** Niveau de batterie en % (-1 = inconnu), lu à chaque impression ou à la demande. */
+    @Volatile var battery = -1
+    /** Prévenu (fil principal) à chaque connexion / déconnexion / lecture de batterie, pour l'affichage. */
+    var onState: ((Boolean, Int) -> Unit)? = null
     fun isConnected() = gatt != null && chr != null && !linkLost
     private val events = LinkedBlockingQueue<Pair<String, Int>>()
     private val packets = LinkedBlockingQueue<Pair<Int, ByteArray>>()   // réponses reçues (commande, données)
     private val rx = ByteArrayOutputStream()
 
-    private fun notifyState() { val c = isConnected(); main.post { onState?.invoke(c) } }
+    private fun notifyState() { val c = isConnected(); val b = battery; main.post { onState?.invoke(c, b) } }
+
+    /** Batterie (PrinterInfo 10 → réponse 0x4A, comme niimbluelib : 0 à 4 = quarts, sinon %). Silencieux si pas de réponse. */
+    private fun readBattery() {
+        battery = runCatching {
+            val d = cmd(0x40, byteArrayOf(10), setOf(0x4A), "batterie", 1500)
+            if (d.isEmpty()) -1 else (d[0].toInt() and 0xff).let { if (it <= 4) it * 25 else it.coerceAtMost(100) }
+        }.getOrDefault(-1)
+    }
+
+    /** Relit la batterie si la Niimbot est déjà connectée à ce téléphone (ne la prend jamais à quelqu'un d'autre). */
+    fun refresh() {
+        worker.execute {
+            if (isConnected() && !printing) readBattery()
+            notifyState()
+        }
+    }
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
@@ -99,6 +117,7 @@ class Niimbot(private val ctx: Context) {
                 waitPrinted(copies)
                 cmd(0xF3, byteArrayOf(1), setOf(0xF4), "fin d'impression")
                 started = false
+                readBattery()
                 null
             } catch (e: Exception) {
                 if (started) runCatching { cmd(0xF3, byteArrayOf(1), setOf(0xF4), "fin d'impression") }

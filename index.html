@@ -103,6 +103,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 #nConn i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:6px;vertical-align:1px}
 #nConn.on i{background:var(--ok)}
 #nConn.on{color:var(--txt)}
+#nConn em{font-style:normal;color:var(--warn)}
 .nrec>b{font-size:13px;color:var(--mut);font-weight:700}
 .nr{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px}
 .nr canvas{width:105px;background:#fff;border-radius:4px;flex:none;image-rendering:pixelated;cursor:pointer}
@@ -248,7 +249,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/niim-pictos.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.7.6';
+const APP_VERSION = '1.7.7';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1670,12 +1671,15 @@ function niimBuildBank() {
   }
 }
 // Connexion gardée tant que l'appli est ouverte ; « Libérer » la rend à un autre téléphone
-function niimShowState(on) {
-  $('nConn').classList.toggle('on', !!on);
-  $('nConn').lastChild.textContent = on ? 'Niimbot connectée à ce téléphone' : 'Niimbot libre';
+// Batterie lue par l'imprimante (-1 = inconnue) ; alerte à 25 % ou moins
+function niimShowState(on, batt = -1) {
+  const el = $('nConn');
+  el.classList.toggle('on', !!on);
+  const b = on && batt >= 0 ? ` · batterie ${batt} %` : '';
+  el.innerHTML = `<i></i>${on ? 'Niimbot connectée' : 'Niimbot libre'}${esc(b)}${on && batt >= 0 && batt <= 25 ? ' <em>· à recharger</em>' : ''}`;
   $('nFree').hidden = !on;
 }
-window.__koaNiimState = on => niimShowState(on);
+window.__koaNiimState = (on, batt) => niimShowState(on, batt);
 if (NATIVE && typeof NATIVE.niimPrint === 'function') {
   $('openNiim').hidden = false;
   $('nText').value = niim.text; $('nQty').textContent = niim.qty; $('nDens').value = String(niim.dens);
@@ -1701,7 +1705,10 @@ if (NATIVE && typeof NATIVE.niimPrint === 'function') {
   $('nSize').onchange = e => { niim.fmt.size = +e.target.value; niimSave(); niimPaint(); };
   $('openNiim').onclick = () => {
     $('niim').classList.add('on'); niimPaint(); niimRenderRecent();
-    try { niimShowState(NATIVE.niimConnected && NATIVE.niimConnected()); } catch (e) { }
+    try {
+      niimShowState(NATIVE.niimConnected && NATIVE.niimConnected(), NATIVE.niimBattery ? NATIVE.niimBattery() : -1);
+      if (NATIVE.niimRefresh) NATIVE.niimRefresh();
+    } catch (e) { }
   };
   $('nFree').onclick = () => { if (NATIVE.niimRelease) NATIVE.niimRelease(); };
   $('closeNiim').onclick = closeNiim;
