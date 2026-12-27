@@ -45,6 +45,7 @@ import kotlin.concurrent.thread
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var printer: Printer
+    private lateinit var niimbot: Niimbot
     private var pageReady = false
     private val pending = mutableListOf<JSONObject>()
     private var update: UpdateInfo? = null
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         printer = Printer(applicationContext)
+        niimbot = Niimbot(applicationContext)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val root = FrameLayout(this)
@@ -152,6 +154,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         printer.releaseNow()   // l'imprimante redevient visible pour les autres appareils
+        niimbot.releaseNow()
     }
 
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
@@ -385,6 +388,20 @@ class MainActivity : ComponentActivity() {
                     if (!ok) { js("__koaPrintDone($id, ${JSONObject.quote("autorisation Bluetooth refusée")})"); return@withBluetooth }
                     printer.print(job) { err ->
                         js("__koaPrintDone($id, ${if (err == null) "null" else JSONObject.quote(err)})")
+                    }
+                }
+            }
+        }
+
+        /** Petite étiquette Niimbot D110 : lignes déjà dans le sens de l'imprimante (1 = noir). */
+        @JavascriptInterface
+        fun niimPrint(id: Int, b64: String, rows: Int, cols: Int, copies: Int, density: Int) {
+            val bits = Base64.decode(b64, Base64.DEFAULT)
+            runOnUiThread {
+                withBluetooth { ok ->
+                    if (!ok) { js("__koaNiimDone($id, ${JSONObject.quote("autorisation Bluetooth refusée")})"); return@withBluetooth }
+                    niimbot.print(bits, rows, cols, copies, density) { err ->
+                        js("__koaNiimDone($id, ${if (err == null) "null" else JSONObject.quote(err)})")
                     }
                 }
             }

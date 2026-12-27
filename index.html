@@ -78,6 +78,15 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .vbody canvas{margin:auto;background:#fff;border-radius:6px;box-shadow:0 4px 20px #0008;cursor:zoom-in}
 .vbody.zoom canvas{cursor:zoom-out}
 .drop.busy{opacity:.5;pointer-events:none}
+.nopen{flex:none;margin:8px 0 0;width:100%}
+#niim .nbody{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px;width:100%;max-width:560px;margin:0 auto}
+#nPrev{width:100%;aspect-ratio:240/96;background:#fff;border-radius:8px;image-rendering:pixelated;box-shadow:0 4px 20px #0008}
+#nText{font:inherit;font-size:18px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical;min-height:84px}
+.nrow{display:flex;align-items:center;gap:10px;font-size:14px}
+.nrow span{flex:1;color:var(--mut)}
+.nrow b{min-width:28px;text-align:center;font-size:17px}
+.nrow select{font:inherit;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:7px}
+#nStatus{flex:1;margin:0}
 .gear{position:relative;width:42px;height:42px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;padding:0}
 .gear svg{width:22px;height:22px}
 .sheet{position:fixed;inset:0;background:#000a;z-index:40;display:none;align-items:flex-start;justify-content:center;padding:16px}
@@ -136,6 +145,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <b>Ajouter un bordereau ou une image</b>
     <input type="file" id="file" accept="application/pdf,.pdf,image/*" multiple hidden>
   </div>
+  <button class="btn nopen" id="openNiim" hidden>Petite étiquette Niimbot</button>
   <div class="status" id="status"></div>
   <div class="grid" id="grid"></div>
 </main>
@@ -149,6 +159,17 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <div class="line"><span>Recadrages mémorisés</span><span id="presets" class="hint"></span></div>
     <div class="line"><span>Application</span><button class="btn s" id="reloadApp">Recharger l'app</button></div>
   </div>
+</div>
+
+<div class="modal" id="niim">
+  <div class="mhead"><b>Petite étiquette 14 × 30</b><button class="btn s" id="closeNiim" aria-label="Fermer">✕</button></div>
+  <div class="nbody">
+    <canvas id="nPrev" width="240" height="96"></canvas>
+    <textarea id="nText" rows="3" placeholder="Texte ou emojis — une ligne par ligne d'étiquette"></textarea>
+    <div class="nrow"><span>Exemplaires</span><button class="ib sm" id="nMinus" aria-label="Moins">−</button><b id="nQty">1</b><button class="ib sm" id="nPlus" aria-label="Plus">+</button></div>
+    <div class="nrow"><span>Noirceur</span><select id="nDens"><option value="1">Claire</option><option value="2">Normale</option><option value="3">Foncée</option></select></div>
+  </div>
+  <div class="mfoot"><span class="status" id="nStatus"></span><button class="btn y" id="nPrint">Imprimer</button></div>
 </div>
 
 <div class="modal" id="viewer">
@@ -188,7 +209,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.6.9';
+const APP_VERSION = '1.7.0';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1302,7 +1323,7 @@ async function autoPrintShared(files) {
 window.__koaBack = () => {
   if (ed.it) { closeEditor(); return true; }
   if (view.rec) { closeViewer(); return true; }
-  for (const id of ['settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
+  for (const id of ['niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
   return false;
 };
 
@@ -1394,6 +1415,98 @@ async function renderHist() {
     list.appendChild(row);
   }
 }
+/* ---------- Petite étiquette : Niimbot D110 (14 × 30 mm) ---------- */
+// Étiquette vue à l'endroit : 240 × 96 points (30 mm × 12 mm imprimables, 203 dpi).
+// Envoyée tournée comme le fait NiimBlue (« left ») : 240 lignes de 96 points, 1 = noir.
+const NW = 240, NH = 96, LS_NIIM = 'koalabel.niim.v1';
+const niim = Object.assign({ text: '', qty: 1, dens: 2 }, lsGet(LS_NIIM, {}));
+function niimCanvas(text) {
+  const c = document.createElement('canvas'); c.width = NW; c.height = NH;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, NW, NH);
+  const lines = text.split('\n').map(l => l.trim());
+  while (lines.length && !lines[lines.length - 1]) lines.pop();
+  if (!lines.length) return c;
+  const fam = 'system-ui, -apple-system, Roboto, "Segoe UI", sans-serif';
+  const m = 5;
+  let size = 90, lh = 0;
+  for (; size > 8; size--) {
+    x.font = `800 ${size}px ${fam}`;
+    lh = size * 1.08;
+    const w = Math.max(...lines.map(l => x.measureText(l).width));
+    if (w <= NW - 2 * m && lh * lines.length <= NH - 2 * m) break;
+  }
+  x.fillStyle = '#000'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const y0 = (NH - lh * lines.length) / 2 + lh / 2;
+  lines.forEach((l, i) => x.fillText(l, NW / 2, y0 + i * lh + size * 0.04));
+  return c;
+}
+// Noir et blanc pour 12 mm de haut : le tramage rend les emojis illisibles (taches de points).
+// Texte gris : seuil franc à 128. Emojis (pixels colorés) : silhouette nette (seuil 200)
+// + contour des zones colorées, pour que les emojis clairs (étoile jaune…) restent visibles.
+function niimDots(c) {
+  const d = c.getContext('2d').getImageData(0, 0, NW, NH).data, n = NW * NH;
+  const lum = new Float32Array(n), col = new Uint8Array(n), out = new Uint8Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    const r = d[j], g = d[j + 1], b = d[j + 2], a = d[j + 3] / 255;
+    lum[i] = (r * 0.299 + g * 0.587 + b * 0.114) * a + 255 * (1 - a);
+    col[i] = Math.max(r, g, b) - Math.min(r, g, b) >= 40 && lum[i] < 245 ? 1 : 0;
+  }
+  for (let y = 0; y < NH; y++) for (let x = 0; x < NW; x++) {
+    const i = y * NW + x;
+    if (!col[i]) { out[i] = lum[i] < 128 ? 1 : 0; continue; }
+    let edge = x === 0 || y === 0 || x === NW - 1 || y === NH - 1;
+    if (!edge) for (const k of [i - 1, i + 1, i - NW, i + NW]) if (!col[k] && lum[k] >= 128) { edge = true; break; }
+    out[i] = edge || lum[i] < 200 ? 1 : 0;
+  }
+  return out;
+}
+// Sens de l'imprimante : ligne r = colonne r de l'étiquette ; point c = rangée (NH-1-c) ; bit fort à gauche
+function niimRows(dots) {
+  const bpr = NH / 8, bits = new Uint8Array(NW * bpr);
+  for (let r = 0; r < NW; r++) for (let cc = 0; cc < NH; cc++)
+    if (dots[(NH - 1 - cc) * NW + r]) bits[r * bpr + (cc >> 3)] |= 0x80 >> (cc & 7);
+  return bits;
+}
+function niimPaint() {
+  const dots = niimDots(niimCanvas($('nText').value));
+  const cv = $('nPrev'), x = cv.getContext('2d'), im = x.createImageData(NW, NH);
+  for (let i = 0; i < dots.length; i++) { const v = dots[i] ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+  x.putImageData(im, 0, 0);
+  return dots;
+}
+function niimSave() { niim.text = $('nText').value; lsSet(LS_NIIM, niim); }
+function niimQty(d) { niim.qty = clamp(niim.qty + d, 1, 50); $('nQty').textContent = niim.qty; niimSave(); }
+const niimCbs = {}; let niimSeq = 0;
+window.__koaNiimDone = (id, err) => { const c = niimCbs[id]; delete niimCbs[id]; if (c) c(err); };
+async function niimPrint() {
+  const b = $('nPrint');
+  if (b.disabled) return;
+  if (!$('nText').value.trim()) { $('nStatus').textContent = 'Écris un texte d\'abord'; return; }
+  b.disabled = true; b.textContent = 'Impression…'; $('nStatus').textContent = '';
+  try {
+    const bits = niimRows(niimPaint());
+    await new Promise((res, rej) => {
+      const id = ++niimSeq;
+      niimCbs[id] = err => err ? rej(new Error(err)) : res();
+      NATIVE.niimPrint(id, u8ToB64(bits), NW, NH, niim.qty, niim.dens);
+    });
+  } catch (e) { $('nStatus').textContent = 'Impression : ' + ((e && e.message) || e); }
+  finally { b.disabled = false; b.textContent = 'Imprimer'; }
+}
+function closeNiim() { $('niim').classList.remove('on'); }
+if (NATIVE && typeof NATIVE.niimPrint === 'function') {
+  $('openNiim').hidden = false;
+  $('nText').value = niim.text; $('nQty').textContent = niim.qty; $('nDens').value = String(niim.dens);
+  $('openNiim').onclick = () => { $('niim').classList.add('on'); niimPaint(); };
+  $('closeNiim').onclick = closeNiim;
+  $('nText').oninput = () => { niimSave(); niimPaint(); };
+  $('nMinus').onclick = () => niimQty(-1);
+  $('nPlus').onclick = () => niimQty(1);
+  $('nDens').onchange = e => { niim.dens = +e.target.value; niimSave(); };
+  $('nPrint').onclick = niimPrint;
+}
+
 /* ---------- Aperçu d'une étiquette de l'historique (lecture seule) ---------- */
 // Affiche le PDF enregistré tel quel ; toucher l'étiquette l'agrandit ×2 pour lire les petits détails.
 const view = { rec: null, seq: 0 };
