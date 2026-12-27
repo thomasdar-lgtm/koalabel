@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         printer = Printer(applicationContext)
         niimbot = Niimbot(applicationContext)
+        niimbot.onState = { on -> js("window.__koaNiimState&&__koaNiimState($on)") }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val root = FrameLayout(this)
@@ -410,6 +411,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun niimConnected(): Boolean = niimbot.isConnected()
+
+        @JavascriptInterface
+        fun niimRelease() = niimbot.releaseNow { ok -> if (!ok) toast("Impression en cours, attends qu'elle se termine") }
 
         @JavascriptInterface
         fun share(b64: String, name: String) {

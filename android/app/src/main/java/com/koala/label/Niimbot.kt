@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicReference
  *   Connect → SetDensity → SetLabelType → PrintStart → PrintClear → PageStart → SetPageSize(lignes, colonnes)
  *   → PrintQuantity → lignes d'image (sans réponse) → PageEnd → PrintStatus (jusqu'à la fin) → PrintEnd
  * Image : une ligne = 96 points en travers de la tête (12 octets), 1 = noir, bit de poids fort à gauche.
- * Comme pour la Polono, l'imprimante est libérée 8 s après la dernière impression ou en arrière-plan.
+ * Contrairement à la Polono (partagée), la Niimbot reste connectée tant que KoaLabel est ouverte :
+ * elle est libérée quand on quitte l'appli, ou à la main (bouton « Libérer »).
  */
 @SuppressLint("MissingPermission")
 class Niimbot(private val ctx: Context) {
@@ -44,16 +45,23 @@ class Niimbot(private val ctx: Context) {
     private var gatt: BluetoothGatt? = null
     private var chr: BluetoothGattCharacteristic? = null
     @Volatile private var printing = false
+    @Volatile private var linkLost = false          // imprimante éteinte ou hors de portée depuis la dernière impression
+    /** Prévenu (fil principal) à chaque connexion / déconnexion, pour l'affichage. */
+    var onState: ((Boolean) -> Unit)? = null
+    fun isConnected() = gatt != null && chr != null && !linkLost
     private val events = LinkedBlockingQueue<Pair<String, Int>>()
     private val packets = LinkedBlockingQueue<Pair<Int, ByteArray>>()   // réponses reçues (commande, données)
     private val rx = ByteArrayOutputStream()
 
-    private val release = Runnable { worker.execute { if (!printing) close() } }
+    private fun notifyState() { val c = isConnected(); main.post { onState?.invoke(c) } }
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) events.offer("connected" to 0)
-            else if (newState == BluetoothProfile.STATE_DISCONNECTED) events.offer("disconnected" to status)
+            else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                events.offer("disconnected" to status)
+                if (g === gatt) { linkLost = true; notifyState() }
+            }
         }
         override fun onMtuChanged(g: BluetoothGatt, value: Int, status: Int) { events.offer("mtu" to status) }
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) { events.offer("services" to status) }
@@ -72,7 +80,6 @@ class Niimbot(private val ctx: Context) {
      * [rows] lignes de [cols] points, [cols]/8 octets par ligne, 1 = noir.
      */
     fun print(bits: ByteArray, rows: Int, cols: Int, copies: Int, density: Int, done: (String?) -> Unit) {
-        main.removeCallbacks(release)
         worker.execute {
             printing = true
             var started = false
@@ -100,15 +107,19 @@ class Niimbot(private val ctx: Context) {
             } finally {
                 printing = false
             }
-            main.removeCallbacks(release)
-            main.postDelayed(release, 8000)
+            notifyState()
             main.post { done(err) }
         }
     }
 
-    fun releaseNow() {
-        main.removeCallbacks(release)
-        worker.execute { if (!printing) close() }
+    /** Libère l'imprimante (appli quittée, ou bouton « Libérer ») ; [done] reçoit false si une impression est en cours. */
+    fun releaseNow(done: ((Boolean) -> Unit)? = null) {
+        worker.execute {
+            val ok = !printing
+            if (ok) close()
+            notifyState()
+            main.post { done?.invoke(ok) }
+        }
     }
 
     /* ---------- Lignes d'image ---------- */
@@ -249,7 +260,8 @@ class Niimbot(private val ctx: Context) {
     }
 
     private fun connect() {
-        if (gatt != null && chr != null) return
+        if (gatt != null && chr != null && !linkLost) return
+        if (linkLost) close()   // liaison perdue (imprimante éteinte…) : on repart de zéro
         val adapter = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
             ?: throw IllegalStateException("Bluetooth indisponible sur cet appareil")
         if (!adapter.isEnabled) throw IllegalStateException("active le Bluetooth puis réessaie")
@@ -290,6 +302,7 @@ class Niimbot(private val ctx: Context) {
         await("desc", 3000)
         synchronized(rx) { rx.reset() }
         chr = c
+        linkLost = false
     }
 
     private fun scan(adapter: BluetoothAdapter): BluetoothDevice? {
@@ -310,11 +323,13 @@ class Niimbot(private val ctx: Context) {
     /** Même fermeture que la Polono : on attend la vraie déconnexion avant de fermer. */
     private fun close() {
         chr = null
-        val g = gatt ?: return
+        val g = gatt ?: run { linkLost = false; return }
         gatt = null
+        val lost = linkLost
+        linkLost = false
         events.clear()
         runCatching { g.disconnect() }
-        runCatching { await("disconnected", 3000) }
+        if (!lost) runCatching { await("disconnected", 3000) }   // déjà déconnectée : rien à attendre
         runCatching { g.close() }
     }
 }

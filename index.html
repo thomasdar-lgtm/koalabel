@@ -89,6 +89,9 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 #nStatus{flex:1;margin:0}
 .nrec{display:flex;flex-direction:column;gap:8px}
 .nrec[hidden]{display:none}
+#nConn i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:6px;vertical-align:1px}
+#nConn.on i{background:var(--ok)}
+#nConn.on{color:var(--txt)}
 .nrec>b{font-size:13px;color:var(--mut);font-weight:700}
 .nr{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px}
 .nr canvas{width:105px;aspect-ratio:240/96;background:#fff;border-radius:4px;flex:none;image-rendering:pixelated;cursor:pointer}
@@ -174,6 +177,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <textarea id="nText" rows="3" placeholder="Texte ou emojis — une ligne par ligne d'étiquette"></textarea>
     <div class="nrow"><span>Exemplaires</span><button class="ib sm" id="nMinus" aria-label="Moins">−</button><b id="nQty">1</b><button class="ib sm" id="nPlus" aria-label="Plus">+</button></div>
     <div class="nrow"><span>Noirceur</span><select id="nDens"><option value="1">Claire</option><option value="2">Normale</option><option value="3">Foncée</option></select></div>
+    <div class="nrow"><span id="nConn"><i></i>Niimbot libre</span><button class="btn s" id="nFree" hidden>Libérer</button></div>
     <div class="nrec" id="nRec" hidden><b>Récentes</b><div id="nRecList" class="nrec"></div></div>
   </div>
   <div class="mfoot"><span class="status" id="nStatus"></span><button class="btn y" id="nPrint">Imprimer</button></div>
@@ -216,7 +220,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.7.2';
+const APP_VERSION = '1.7.3';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1531,10 +1535,21 @@ async function niimPrint() {
   finally { b.disabled = false; b.textContent = 'Imprimer'; document.querySelectorAll('.nr [data-a=print]').forEach(x => x.disabled = false); }
 }
 function closeNiim() { $('niim').classList.remove('on'); }
+// Connexion gardée tant que l'appli est ouverte ; « Libérer » la rend à un autre téléphone
+function niimShowState(on) {
+  $('nConn').classList.toggle('on', !!on);
+  $('nConn').lastChild.textContent = on ? 'Niimbot connectée à ce téléphone' : 'Niimbot libre';
+  $('nFree').hidden = !on;
+}
+window.__koaNiimState = on => niimShowState(on);
 if (NATIVE && typeof NATIVE.niimPrint === 'function') {
   $('openNiim').hidden = false;
   $('nText').value = niim.text; $('nQty').textContent = niim.qty; $('nDens').value = String(niim.dens);
-  $('openNiim').onclick = () => { $('niim').classList.add('on'); niimPaint(); niimRenderRecent(); };
+  $('openNiim').onclick = () => {
+    $('niim').classList.add('on'); niimPaint(); niimRenderRecent();
+    try { niimShowState(NATIVE.niimConnected && NATIVE.niimConnected()); } catch (e) { }
+  };
+  $('nFree').onclick = () => { if (NATIVE.niimRelease) NATIVE.niimRelease(); };
   $('closeNiim').onclick = closeNiim;
   $('nText').oninput = () => { niimSave(); niimPaint(); };
   $('nMinus').onclick = () => niimQty(-1);
