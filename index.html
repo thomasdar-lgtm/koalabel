@@ -94,6 +94,8 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .nimg canvas{height:40px;background:#fff;border-radius:4px;image-rendering:pixelated}
 .nbank{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
 .nbank[hidden]{display:none}
+#nQrRow[hidden]{display:none}
+#nQrText{flex:1;min-width:0;font:inherit;font-size:15px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px}
 .nbank button{background:#fff;border:2px solid transparent;border-radius:10px;padding:4px;cursor:pointer;aspect-ratio:1}
 .nbank button.on{border-color:var(--yel)}
 .nbank canvas{width:100%;height:100%;image-rendering:pixelated}
@@ -188,10 +190,11 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <canvas id="nPrev" width="240" height="96"></canvas>
     <textarea id="nText" rows="3" placeholder="Texte ou emojis — une ligne par ligne d'étiquette"></textarea>
     <div class="nrow nimg"><span>Image</span><canvas id="nImgPrev" width="96" height="96" hidden></canvas>
-      <button class="btn s" id="nBankBtn">Banque</button><button class="btn s" id="nImpBtn">Importer</button>
+      <button class="btn s" id="nBankBtn">Banque</button><button class="btn s" id="nImpBtn">Importer</button><button class="btn s" id="nQrBtn">QR code</button>
       <button class="ib sm" id="nImgDel" aria-label="Retirer l'image" hidden>✕</button>
       <input type="file" id="nImgFile" accept="image/*" hidden></div>
     <div class="nbank" id="nBank" hidden></div>
+    <div class="nrow" id="nQrRow" hidden><input id="nQrText" placeholder="Lien ou texte du QR code" autocomplete="off"><button class="btn s y" id="nQrOk">OK</button></div>
     <div class="nfmt" id="nFmt">
       <button class="ib sm" data-f="align" data-v="l" aria-label="Aligner à gauche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button>
       <button class="ib sm" data-f="align" data-v="c" aria-label="Centrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button>
@@ -247,9 +250,10 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf.min.js"></script>
 <script src="lib/pdf-lib.min.js"></script>
 <script src="lib/niim-pictos.js"></script>
+<script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.7.7';
+const APP_VERSION = '1.7.8';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1476,7 +1480,7 @@ function niimSetRoll(roll) {
   const cv = $('nPrev'); cv.width = NW; cv.height = NH; cv.style.aspectRatio = `${NW} / ${NH}`;
 }
 niim.fmt = Object.assign({}, NIIM_FMT, niim.fmt || {});
-// img : null, { p: id d'un picto de la banque } ou { w, h, d } (image importée, points noirs en base64)
+// img : null, { p: id d'un picto de la banque }, { qr: texte } ou { w, h, d } (image importée, points noirs en base64)
 function niimSpec() { return { text: $('nText').value.replace(/\s+$/, ''), fmt: Object.assign({}, niim.fmt), img: niim.img || null }; }
 function niimCanvas(spec) {
   const f = Object.assign({}, NIIM_FMT, spec.fmt || {});
@@ -1489,12 +1493,15 @@ function niimCanvas(spec) {
   const m = f.frame ? 10 : 5;
   // image : carré à gauche (ou centrée si pas de texte) ; le texte occupe la place restante
   let ax0 = m, ax1 = NW - m;
-  if (spec.img) {
+  const qr = spec.img && spec.img.qr ? niimQr(spec.img.qr) : null;
+  if (spec.img && (!spec.img.qr || qr)) {
     const box = NH - 2 * m;
     let iw = box, ih = box;
-    if (spec.img.w) { const k = Math.min(box / spec.img.h, (NW * 0.45) / spec.img.w); iw = Math.round(spec.img.w * k); ih = Math.round(spec.img.h * k); }
+    if (qr) { iw = ih = qr.n * qr.k; }
+    else if (spec.img.w) { const k = Math.min(box / spec.img.h, (NW * 0.45) / spec.img.w); iw = Math.round(spec.img.w * k); ih = Math.round(spec.img.h * k); }
     const ix = lines.length ? m : Math.round((NW - iw) / 2), iy = Math.round((NH - ih) / 2);
-    if (spec.img.p) niimDrawPicto(x, spec.img.p, ix, iy, box);
+    if (qr) { niimDrawQr(x, qr, ix, iy); c.qrBox = [ix, iy, iw, ih]; }
+    else if (spec.img.p) niimDrawPicto(x, spec.img.p, ix, iy, box);
     else niimDrawImported(x, spec.img, ix, iy, iw, ih);
     ax0 = ix + iw + 6;
   }
@@ -1517,7 +1524,16 @@ function niimCanvas(spec) {
 }
 // Points à imprimer (1 = noir) ; « blanc sur noir » inverse tout, cadre compris
 function niimRender(spec) {
-  const d = niimDots(niimCanvas(spec));
+  const c = niimCanvas(spec), d = niimDots(c);
+  // QR : carrés noirs amincis d'un point (droite et bas) pour compenser l'élargissement à la chauffe.
+  // Testé : lu net, avec ½ et avec 1 point d'élargissement (sans amincissement : illisible à 1 point).
+  if (c.qrBox) {
+    const [bx, by, bw, bh] = c.qrBox, o = d.slice();
+    for (let y = by; y < by + bh; y++) for (let x = bx; x < bx + bw; x++) {
+      const i = y * NW + x;
+      if (o[i] && ((x + 1 < bx + bw && !o[i + 1]) || x + 1 === bx + bw || (y + 1 < by + bh && !o[i + NW]) || y + 1 === by + bh)) d[i] = 0;
+    }
+  }
   if (spec.fmt && spec.fmt.invert) for (let i = 0; i < d.length; i++) d[i] ^= 1;
   return d;
 }
@@ -1546,6 +1562,19 @@ function niimDots(c) {
     out[i] = edge || lum[i] < 200 ? 1 : 0;
   }
   return out;
+}
+// QR code (qrcode-generator, K. Arase, MIT) : carrés de 3 points si possible, sinon 2 ; null si trop long
+function niimQr(text) {
+  try {
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    const q = qrcode(0, 'L'); q.addData(text); q.make();
+    const n = q.getModuleCount(), k = n * 3 <= NH - 6 ? 3 : n * 2 <= NH - 6 ? 2 : 0;
+    return k ? { q, n, k } : null;
+  } catch (e) { return null; }
+}
+function niimDrawQr(x, qr, ix, iy) {
+  x.fillStyle = '#000';
+  for (let r = 0; r < qr.n; r++) for (let c = 0; c < qr.n; c++) if (qr.q.isDark(r, c)) x.fillRect(ix + c * qr.k, iy + r * qr.k, qr.k, qr.k);
 }
 // Image importée : ramenée à 12 mm de haut, convertie en points noirs une fois pour toutes
 async function niimImport(file) {
@@ -1613,7 +1642,7 @@ function niimRenderRecent() {
   list.innerHTML = '';
   for (const t of niimRecent) {
     const row = document.createElement('div'); row.className = 'nr';
-    const label = t.text.replace(/\n/g, ' · ') || (t.img && t.img.p ? (NIIM_PICTOS.find(o => o.id === t.img.p) || {}).nom : 'Image');
+    const label = t.text.replace(/\n/g, ' · ') || (t.img && t.img.qr ? 'QR : ' + t.img.qr : t.img && t.img.p ? (NIIM_PICTOS.find(o => o.id === t.img.p) || {}).nom : 'Image');
     row.innerHTML = `<canvas width="${NW}" height="${NH}" style="aspect-ratio:${NW}/${NH}"></canvas><span>${esc(label || '')}</span>
       <button class="ib sm" data-a="print" title="Réimprimer" aria-label="Réimprimer">${I_PRINT}</button>
       <button class="ib sm" data-a="del" title="Retirer" aria-label="Retirer">✕</button>`;
@@ -1653,7 +1682,8 @@ function niimShowImg() {
     const w = img.w ? Math.round(img.w * 86 / img.h) : 86;
     cv.width = w; cv.height = 86;
     const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 86);
-    if (img.p) niimDrawPicto(x, img.p, 0, 0, 86); else niimDrawImported(x, img, 0, 0, w, 86);
+    if (img.qr) { const qr = niimQr(img.qr); if (qr) { const k = 86 / qr.n; x.fillStyle = '#000'; for (let r = 0; r < qr.n; r++) for (let cc = 0; cc < qr.n; cc++) if (qr.q.isDark(r, cc)) x.fillRect(cc * k, r * k, k + .5, k + .5); } }
+    else if (img.p) niimDrawPicto(x, img.p, 0, 0, 86); else niimDrawImported(x, img, 0, 0, w, 86);
   }
   $('nBank').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!img && img.p === b.dataset.p));
 }
@@ -1700,7 +1730,21 @@ if (NATIVE && typeof NATIVE.niimPrint === 'function') {
     try { niim.img = await niimImport(f); niimSave(); niimShowImg(); niimPaint(); $('nBank').hidden = true; }
     catch (e) { $('nStatus').textContent = 'Image illisible'; }
   };
-  $('nImgDel').onclick = () => { niim.img = null; niimSave(); niimShowImg(); niimPaint(); };
+  $('nImgDel').onclick = () => { niim.img = null; niimSave(); niimShowImg(); niimPaint(); $('nQrRow').hidden = true; };
+  $('nQrBtn').onclick = () => {
+    $('nBank').hidden = true;
+    $('nQrRow').hidden = !$('nQrRow').hidden;
+    if (!$('nQrRow').hidden) { $('nQrText').value = niim.img && niim.img.qr || ''; $('nQrText').focus(); }
+  };
+  const qrOk = () => {
+    const t = $('nQrText').value.trim();
+    if (!t) return;
+    if (!niimQr(t)) { $('nStatus').textContent = 'QR code trop long pour 12 mm : raccourcis le texte'; return; }
+    $('nStatus').textContent = '';
+    niim.img = { qr: t }; niimSave(); niimShowImg(); niimPaint(); $('nQrRow').hidden = true;
+  };
+  $('nQrOk').onclick = qrOk;
+  $('nQrText').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); qrOk(); } };
   niimShowImg();
   $('nSize').onchange = e => { niim.fmt.size = +e.target.value; niimSave(); niimPaint(); };
   $('openNiim').onclick = () => {

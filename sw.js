@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_VERSION = '1.7.7';
+const CACHE_VERSION = '1.7.8';
 const CACHE = 'koalabel-' + CACHE_VERSION;
 const CORE = [
   './',
@@ -11,7 +11,8 @@ const CORE = [
   'lib/pdf.min.js',
   'lib/pdf.worker.min.js',
   'lib/pdf-lib.min.js',
-  'lib/niim-pictos.js'
+  'lib/niim-pictos.js',
+  'lib/qrcode.js'
 ];
 
 self.addEventListener('install', e => {
