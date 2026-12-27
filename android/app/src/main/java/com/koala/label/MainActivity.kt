@@ -156,7 +156,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         printer.releaseNow()   // l'imprimante redevient visible pour les autres appareils
+        // La Niimbot reste connectée quand on passe sur une autre appli ; libérée à la fermeture de KoaLabel ou par « Libérer »
+    }
+
+    override fun onDestroy() {
         niimbot.releaseNow()
+        super.onDestroy()
     }
 
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }

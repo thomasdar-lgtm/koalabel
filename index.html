@@ -125,6 +125,10 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .nfmt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .nbank{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
 .nbank[hidden]{display:none}
+.nbank button[hidden]{display:none}
+.nbank .ntabs{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.nbank .ntabs button{aspect-ratio:auto;flex:none;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;line-height:1;font-family:inherit;white-space:nowrap}
+.nbank .ntabs button.on{background:var(--yel);border-color:var(--yel);color:#00071a}
 #nQrText{flex:1;min-width:0;font:inherit;font-size:15px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px}
 .nbank button{background:#fff;border:2px solid transparent;border-radius:10px;padding:4px;cursor:pointer;aspect-ratio:1}
 .nbank button.on{border-color:var(--yel)}
@@ -297,7 +301,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.8.1';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1759,15 +1763,30 @@ function niimShowImg() {
   $('nSaveBtn').hidden = !img || niimIsSaved(img);
   if ($('nSaveBtn').hidden) $('nSaveRow').hidden = true;
   $('nMineBtn').classList.toggle('on', !$('nMine').hidden);
-  $('nBank').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!img && img.p === b.dataset.p));
+  $('nBank').querySelectorAll('button[data-p]').forEach(b => b.classList.toggle('on', !!img && img.p === b.dataset.p));
   $('nBankBtn').classList.toggle('on', !$('nBank').hidden);
   $('nQrBtn').classList.toggle('on', !$('nQrRow').hidden);
 }
+// Banque rangée par thèmes (onglets) ; s'ouvre sur le thème de l'image en cours
+let niimCat = lsGet('koalabel.niim.cat.v1', 'envoi');
+function niimShowCat(cat) {
+  niimCat = cat; lsSet('koalabel.niim.cat.v1', cat);
+  const bank = $('nBank');
+  bank.querySelectorAll('.ntabs button').forEach(t => t.classList.toggle('on', t.dataset.cat === cat));
+  bank.querySelectorAll('button[data-p]').forEach(b => { b.hidden = b.dataset.cat !== cat; });
+}
 function niimBuildBank() {
   const bank = $('nBank');
-  if (bank.childElementCount) return;
+  const cur = niim.img && niim.img.p && NIIM_PICTOS.find(o => o.id === niim.img.p);
+  if (bank.childElementCount) { if (cur) niimShowCat(cur.cat); return; }
+  const tabs = document.createElement('div'); tabs.className = 'ntabs';
+  for (const [id, nom] of NIIM_CATS) {
+    const t = document.createElement('button'); t.dataset.cat = id; t.textContent = nom;
+    t.onclick = () => niimShowCat(id); tabs.appendChild(t);
+  }
+  bank.appendChild(tabs);
   for (const p of NIIM_PICTOS) {
-    const b = document.createElement('button'); b.dataset.p = p.id; b.title = p.nom; b.setAttribute('aria-label', p.nom);
+    const b = document.createElement('button'); b.dataset.p = p.id; b.dataset.cat = p.cat; b.title = p.nom; b.setAttribute('aria-label', p.nom);
     const cv = document.createElement('canvas'); cv.width = cv.height = 48;
     const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 48, 48);
     niimDrawPicto(x, p.id, 2, 2, 44);
@@ -1775,6 +1794,7 @@ function niimBuildBank() {
     b.onclick = () => { niim.img = { p: p.id }; bank.hidden = true; niimSave(); niimShowImg(); niimPaint(); };
     bank.appendChild(b);
   }
+  niimShowCat(cur ? cur.cat : (NIIM_CATS.some(c => c[0] === niimCat) ? niimCat : 'envoi'));
 }
 // Connexion gardée tant que l'appli est ouverte ; « Libérer » la rend à un autre téléphone
 // Batterie lue par l'imprimante (-1 = inconnue) ; alerte à 25 % ou moins
