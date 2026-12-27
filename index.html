@@ -87,6 +87,12 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .nrow b{min-width:28px;text-align:center;font-size:17px}
 .nrow select{font:inherit;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:7px}
 #nStatus{flex:1;margin:0}
+.nrec{display:flex;flex-direction:column;gap:8px}
+.nrec[hidden]{display:none}
+.nrec>b{font-size:13px;color:var(--mut);font-weight:700}
+.nr{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 8px}
+.nr canvas{width:105px;aspect-ratio:240/96;background:#fff;border-radius:4px;flex:none;image-rendering:pixelated;cursor:pointer}
+.nr span{flex:1;min-width:0;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .gear{position:relative;width:42px;height:42px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;cursor:pointer;padding:0}
 .gear svg{width:22px;height:22px}
 .sheet{position:fixed;inset:0;background:#000a;z-index:40;display:none;align-items:flex-start;justify-content:center;padding:16px}
@@ -168,6 +174,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <textarea id="nText" rows="3" placeholder="Texte ou emojis — une ligne par ligne d'étiquette"></textarea>
     <div class="nrow"><span>Exemplaires</span><button class="ib sm" id="nMinus" aria-label="Moins">−</button><b id="nQty">1</b><button class="ib sm" id="nPlus" aria-label="Plus">+</button></div>
     <div class="nrow"><span>Noirceur</span><select id="nDens"><option value="1">Claire</option><option value="2">Normale</option><option value="3">Foncée</option></select></div>
+    <div class="nrec" id="nRec" hidden><b>Récentes</b><div id="nRecList" class="nrec"></div></div>
   </div>
   <div class="mfoot"><span class="status" id="nStatus"></span><button class="btn y" id="nPrint">Imprimer</button></div>
 </div>
@@ -209,7 +216,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/pdf-lib.min.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.7.1';
+const APP_VERSION = '1.7.2';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1479,11 +1486,39 @@ function niimSave() { niim.text = $('nText').value; lsSet(LS_NIIM, niim); }
 function niimQty(d) { niim.qty = clamp(niim.qty + d, 1, 50); $('nQty').textContent = niim.qty; niimSave(); }
 const niimCbs = {}; let niimSeq = 0;
 window.__koaNiimDone = (id, err) => { const c = niimCbs[id]; delete niimCbs[id]; if (c) c(err); };
+// Étiquettes récentes : les 15 derniers textes imprimés, à réimprimer en un appui (gardés sur ce téléphone)
+const LS_NIIM_REC = 'koalabel.niim.recent.v1';
+let niimRecent = lsGet(LS_NIIM_REC, []);
+function niimRemember(text) {
+  niimRecent = [text, ...niimRecent.filter(t => t !== text)].slice(0, 15);
+  lsSet(LS_NIIM_REC, niimRecent); niimRenderRecent();
+}
+function niimRenderRecent() {
+  const list = $('nRecList');
+  $('nRec').hidden = !niimRecent.length;
+  list.innerHTML = '';
+  for (const t of niimRecent) {
+    const row = document.createElement('div'); row.className = 'nr';
+    row.innerHTML = `<canvas width="${NW}" height="${NH}"></canvas><span>${esc(t.replace(/\n/g, ' · '))}</span>
+      <button class="ib sm" data-a="print" title="Réimprimer" aria-label="Réimprimer">${I_PRINT}</button>
+      <button class="ib sm" data-a="del" title="Retirer" aria-label="Retirer">✕</button>`;
+    const cv = row.querySelector('canvas'), x = cv.getContext('2d'), dots = niimDots(niimCanvas(t)), im = x.createImageData(NW, NH);
+    for (let i = 0; i < dots.length; i++) { const v = dots[i] ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+    x.putImageData(im, 0, 0);
+    const load = () => { $('nText').value = t; niimSave(); niimPaint(); };
+    cv.onclick = load; row.querySelector('span').onclick = load;
+    row.querySelector('[data-a=print]').onclick = () => { load(); niimPrint(); };
+    row.querySelector('[data-a=del]').onclick = () => { niimRecent = niimRecent.filter(o => o !== t); lsSet(LS_NIIM_REC, niimRecent); niimRenderRecent(); };
+    list.appendChild(row);
+  }
+}
 async function niimPrint() {
   const b = $('nPrint');
   if (b.disabled) return;
-  if (!$('nText').value.trim()) { $('nStatus').textContent = 'Écris un texte d\'abord'; return; }
+  const text = $('nText').value;
+  if (!text.trim()) { $('nStatus').textContent = 'Écris un texte d\'abord'; return; }
   b.disabled = true; b.textContent = 'Impression…'; $('nStatus').textContent = '';
+  document.querySelectorAll('.nr [data-a=print]').forEach(x => x.disabled = true);
   try {
     const bits = niimRows(niimPaint());
     await new Promise((res, rej) => {
@@ -1491,14 +1526,15 @@ async function niimPrint() {
       niimCbs[id] = err => err ? rej(new Error(err)) : res();
       NATIVE.niimPrint(id, u8ToB64(bits), NW, NH, niim.qty, niim.dens);
     });
+    niimRemember(text.replace(/\s+$/, ''));
   } catch (e) { $('nStatus').textContent = 'Impression : ' + ((e && e.message) || e); }
-  finally { b.disabled = false; b.textContent = 'Imprimer'; }
+  finally { b.disabled = false; b.textContent = 'Imprimer'; document.querySelectorAll('.nr [data-a=print]').forEach(x => x.disabled = false); }
 }
 function closeNiim() { $('niim').classList.remove('on'); }
 if (NATIVE && typeof NATIVE.niimPrint === 'function') {
   $('openNiim').hidden = false;
   $('nText').value = niim.text; $('nQty').textContent = niim.qty; $('nDens').value = String(niim.dens);
-  $('openNiim').onclick = () => { $('niim').classList.add('on'); niimPaint(); };
+  $('openNiim').onclick = () => { $('niim').classList.add('on'); niimPaint(); niimRenderRecent(); };
   $('closeNiim').onclick = closeNiim;
   $('nText').oninput = () => { niimSave(); niimPaint(); };
   $('nMinus').onclick = () => niimQty(-1);
