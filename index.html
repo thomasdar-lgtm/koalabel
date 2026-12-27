@@ -81,27 +81,48 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .nopen{flex:none;margin:8px 0 0;width:100%}
 #niim .nbody{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px;width:100%;max-width:560px;margin:0 auto}
 #nPrev{width:100%;background:#fff;border-radius:8px;image-rendering:pixelated;box-shadow:0 4px 20px #0008}
-#nText{font:inherit;font-size:18px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical;min-height:84px}
+#nText{font:inherit;font-size:18px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;resize:vertical;min-height:64px}
+.nerr{color:var(--warn);font-size:13px;margin-top:-4px}
+.nerr:empty{display:none}
+.nsec{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.nsec[hidden]{display:none}
+.nsec>b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:800}
+.ib.xs{width:36px;height:36px;border-radius:10px}
+.ib.xs svg{width:17px;height:17px}
+.nimgbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nchip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:700;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
+.nchip svg{width:16px;height:16px}
+.nchip.on{border-color:var(--yel);color:var(--yel)}
+.nthumb{position:relative;flex:none}
+.nthumb[hidden]{display:none}
+.nthumb canvas{height:44px;display:block;background:#fff;border-radius:6px;image-rendering:pixelated}
+.nthumb button{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:11px;font-weight:900;cursor:pointer;line-height:22px;padding:0}
+.nqr{display:flex;gap:8px}
+.nqr[hidden]{display:none}
+.ngrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ngrid label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mut);min-width:0}
+.ngrid select{width:100%;font:inherit;font-size:14px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 6px}
+.nqty{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.nqty b{font-size:16px;color:var(--txt);min-width:22px;text-align:center}
+#niim .mfoot{flex-wrap:nowrap}
+#nConn{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .nrow{display:flex;align-items:center;gap:10px;font-size:14px}
 .nrow span{flex:1;color:var(--mut)}
 .nrow b{min-width:28px;text-align:center;font-size:17px}
 .nrow select{font:inherit;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:7px}
-#nStatus{flex:1;margin:0}
 .nrec{display:flex;flex-direction:column;gap:8px}
 .nrec[hidden]{display:none}
 .nfmt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.nimg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.nimg canvas{height:40px;background:#fff;border-radius:4px;image-rendering:pixelated}
 .nbank{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
 .nbank[hidden]{display:none}
-#nQrRow[hidden]{display:none}
 #nQrText{flex:1;min-width:0;font:inherit;font-size:15px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px}
 .nbank button{background:#fff;border:2px solid transparent;border-radius:10px;padding:4px;cursor:pointer;aspect-ratio:1}
 .nbank button.on{border-color:var(--yel)}
 .nbank canvas{width:100%;height:100%;image-rendering:pixelated}
 .nfmt .ib.on{background:var(--yel);border-color:var(--yel);color:#00071a}
 .nfmt .sep{width:6px}
-.nfmt select{font:inherit;font-size:13px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 6px;margin-left:auto}
+.nfmt{flex-wrap:nowrap}
+.nfmt select{min-width:0;font:inherit;font-size:13px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 6px;margin-left:auto}
 #nConn i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:6px;vertical-align:1px}
 #nConn.on i{background:var(--ok)}
 #nConn.on{color:var(--txt)}
@@ -188,30 +209,39 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
   <div class="mhead"><b id="nTitle">Petite étiquette 14 × 30</b><button class="btn s" id="closeNiim" aria-label="Fermer">✕</button></div>
   <div class="nbody">
     <canvas id="nPrev" width="240" height="96"></canvas>
-    <textarea id="nText" rows="3" placeholder="Texte ou emojis — une ligne par ligne d'étiquette"></textarea>
-    <div class="nrow nimg"><span>Image</span><canvas id="nImgPrev" width="96" height="96" hidden></canvas>
-      <button class="btn s" id="nBankBtn">Banque</button><button class="btn s" id="nImpBtn">Importer</button><button class="btn s" id="nQrBtn">QR code</button>
-      <button class="ib sm" id="nImgDel" aria-label="Retirer l'image" hidden>✕</button>
-      <input type="file" id="nImgFile" accept="image/*" hidden></div>
-    <div class="nbank" id="nBank" hidden></div>
-    <div class="nrow" id="nQrRow" hidden><input id="nQrText" placeholder="Lien ou texte du QR code" autocomplete="off"><button class="btn s y" id="nQrOk">OK</button></div>
+    <div class="nerr" id="nStatus"></div>
+    <textarea id="nText" rows="2" placeholder="Texte ou emojis — une ligne par ligne d'étiquette"></textarea>
     <div class="nfmt" id="nFmt">
-      <button class="ib sm" data-f="align" data-v="l" aria-label="Aligner à gauche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button>
-      <button class="ib sm" data-f="align" data-v="c" aria-label="Centrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button>
-      <button class="ib sm" data-f="align" data-v="r" aria-label="Aligner à droite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg></button>
+      <button class="ib xs" data-f="align" data-v="l" aria-label="Aligner à gauche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button>
+      <button class="ib xs" data-f="align" data-v="c" aria-label="Centrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button>
+      <button class="ib xs" data-f="align" data-v="r" aria-label="Aligner à droite"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg></button>
       <span class="sep"></span>
-      <button class="ib sm" data-f="bold" aria-label="Gras" style="font-weight:900">G</button>
-      <button class="ib sm" data-f="frame" aria-label="Cadre"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="12" rx="1.5"/></svg></button>
-      <button class="ib sm" data-f="invert" aria-label="Blanc sur noir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="12" rx="1.5" fill="currentColor"/></svg></button>
-      <select id="nSize" aria-label="Taille du texte"><option value="0">Taille auto</option><option value="1">Petit texte</option><option value="2">Texte moyen</option><option value="3">Grand texte</option></select>
+      <button class="ib xs" data-f="bold" aria-label="Gras" style="font-weight:900">G</button>
+      <button class="ib xs" data-f="frame" aria-label="Cadre"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="12" rx="1.5"/></svg></button>
+      <button class="ib xs" data-f="invert" aria-label="Blanc sur noir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6" width="17" height="12" rx="1.5" fill="currentColor"/></svg></button>
+      <select id="nSize" aria-label="Taille du texte"><option value="0">Auto</option><option value="1">Petit</option><option value="2">Moyen</option><option value="3">Grand</option></select>
     </div>
-    <div class="nrow"><span>Exemplaires</span><button class="ib sm" id="nMinus" aria-label="Moins">−</button><b id="nQty">1</b><button class="ib sm" id="nPlus" aria-label="Plus">+</button></div>
-    <div class="nrow"><span>Rouleau</span><select id="nRoll"></select></div>
-    <div class="nrow"><span>Noirceur</span><select id="nDens"><option value="1">Claire</option><option value="2">Normale</option><option value="3">Foncée</option></select></div>
-    <div class="nrow"><span id="nConn"><i></i>Niimbot libre</span><button class="btn s" id="nFree" hidden>Libérer</button></div>
-    <div class="nrec" id="nRec" hidden><b>Récentes</b><div id="nRecList" class="nrec"></div></div>
+    <div class="nsec"><b>Image</b>
+      <div class="nimgbar">
+        <div class="nthumb" id="nThumb" hidden><canvas id="nImgPrev" width="96" height="96"></canvas><button id="nImgDel" aria-label="Retirer l'image">✕</button></div>
+        <button class="nchip" id="nBankBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>Banque</button>
+        <button class="nchip" id="nImpBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Importer</button>
+        <button class="nchip" id="nQrBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>QR code</button>
+        <input type="file" id="nImgFile" accept="image/*" hidden>
+      </div>
+      <div class="nbank" id="nBank" hidden></div>
+      <div class="nqr" id="nQrRow" hidden><input id="nQrText" placeholder="Lien ou texte du QR code" autocomplete="off"><button class="btn s y" id="nQrOk">OK</button></div>
+    </div>
+    <div class="nsec"><b>Impression</b>
+      <div class="ngrid">
+        <label><span>Exemplaires</span><div class="nqty"><button class="ib xs" id="nMinus" aria-label="Moins">−</button><b id="nQty">1</b><button class="ib xs" id="nPlus" aria-label="Plus">+</button></div></label>
+        <label><span>Rouleau</span><select id="nRoll"></select></label>
+        <label><span>Noirceur</span><select id="nDens"><option value="1">Claire</option><option value="2">Normale</option><option value="3">Foncée</option></select></label>
+      </div>
+    </div>
+    <div class="nsec" id="nRec" hidden><b>Récentes</b><div id="nRecList" class="nrec"></div></div>
   </div>
-  <div class="mfoot"><span class="status" id="nStatus"></span><button class="btn y" id="nPrint">Imprimer</button></div>
+  <div class="mfoot"><span id="nConn"><i></i>Niimbot libre</span><button class="btn s" id="nFree" hidden>Libérer</button><span class="sp"></span><button class="btn y" id="nPrint">Imprimer</button></div>
 </div>
 
 <div class="modal" id="viewer">
@@ -253,7 +283,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.7.8';
+const APP_VERSION = '1.7.9';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1677,7 +1707,7 @@ function closeNiim() { $('niim').classList.remove('on'); }
 // Image choisie : miniature + bouton retirer ; banque : picto sélectionné encadré
 function niimShowImg() {
   const img = niim.img, cv = $('nImgPrev');
-  cv.hidden = !img; $('nImgDel').hidden = !img;
+  $('nThumb').hidden = !img;
   if (img) {
     const w = img.w ? Math.round(img.w * 86 / img.h) : 86;
     cv.width = w; cv.height = 86;
@@ -1686,6 +1716,8 @@ function niimShowImg() {
     else if (img.p) niimDrawPicto(x, img.p, 0, 0, 86); else niimDrawImported(x, img, 0, 0, w, 86);
   }
   $('nBank').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!img && img.p === b.dataset.p));
+  $('nBankBtn').classList.toggle('on', !$('nBank').hidden);
+  $('nQrBtn').classList.toggle('on', !$('nQrRow').hidden);
 }
 function niimBuildBank() {
   const bank = $('nBank');
@@ -1696,7 +1728,7 @@ function niimBuildBank() {
     const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 48, 48);
     niimDrawPicto(x, p.id, 2, 2, 44);
     b.appendChild(cv);
-    b.onclick = () => { niim.img = { p: p.id }; niimSave(); niimShowImg(); niimPaint(); bank.hidden = true; };
+    b.onclick = () => { niim.img = { p: p.id }; bank.hidden = true; niimSave(); niimShowImg(); niimPaint(); };
     bank.appendChild(b);
   }
 }
@@ -1705,8 +1737,8 @@ function niimBuildBank() {
 function niimShowState(on, batt = -1) {
   const el = $('nConn');
   el.classList.toggle('on', !!on);
-  const b = on && batt >= 0 ? ` · batterie ${batt} %` : '';
-  el.innerHTML = `<i></i>${on ? 'Niimbot connectée' : 'Niimbot libre'}${esc(b)}${on && batt >= 0 && batt <= 25 ? ' <em>· à recharger</em>' : ''}`;
+  const b = on && batt >= 0 ? ` · ${batt} %` : '';
+  el.innerHTML = `<i></i>${on ? 'Connectée' : 'Niimbot libre'}${esc(b)}${on && batt >= 0 && batt <= 25 ? ' <em>· à recharger</em>' : ''}`;
   $('nFree').hidden = !on;
 }
 window.__koaNiimState = (on, batt) => niimShowState(on, batt);
@@ -1722,7 +1754,7 @@ if (NATIVE && typeof NATIVE.niimPrint === 'function') {
     if (k === 'align') niim.fmt.align = b.dataset.v; else niim.fmt[k] = !niim.fmt[k];
     niimSave(); niimShowFmt(); niimPaint();
   });
-  $('nBankBtn').onclick = () => { niimBuildBank(); $('nBank').hidden = !$('nBank').hidden; niimShowImg(); };
+  $('nBankBtn').onclick = () => { niimBuildBank(); $('nBank').hidden = !$('nBank').hidden; $('nQrRow').hidden = true; niimShowImg(); };
   $('nImpBtn').onclick = () => $('nImgFile').click();
   $('nImgFile').onchange = async () => {
     const f = $('nImgFile').files[0]; $('nImgFile').value = '';
@@ -1730,18 +1762,19 @@ if (NATIVE && typeof NATIVE.niimPrint === 'function') {
     try { niim.img = await niimImport(f); niimSave(); niimShowImg(); niimPaint(); $('nBank').hidden = true; }
     catch (e) { $('nStatus').textContent = 'Image illisible'; }
   };
-  $('nImgDel').onclick = () => { niim.img = null; niimSave(); niimShowImg(); niimPaint(); $('nQrRow').hidden = true; };
+  $('nImgDel').onclick = () => { niim.img = null; $('nQrRow').hidden = true; niimSave(); niimShowImg(); niimPaint(); };
   $('nQrBtn').onclick = () => {
     $('nBank').hidden = true;
     $('nQrRow').hidden = !$('nQrRow').hidden;
     if (!$('nQrRow').hidden) { $('nQrText').value = niim.img && niim.img.qr || ''; $('nQrText').focus(); }
+    niimShowImg();
   };
   const qrOk = () => {
     const t = $('nQrText').value.trim();
     if (!t) return;
     if (!niimQr(t)) { $('nStatus').textContent = 'QR code trop long pour 12 mm : raccourcis le texte'; return; }
     $('nStatus').textContent = '';
-    niim.img = { qr: t }; niimSave(); niimShowImg(); niimPaint(); $('nQrRow').hidden = true;
+    niim.img = { qr: t }; $('nQrRow').hidden = true; niimSave(); niimShowImg(); niimPaint();
   };
   $('nQrOk').onclick = qrOk;
   $('nQrText').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); qrOk(); } };
