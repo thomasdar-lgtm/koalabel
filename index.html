@@ -93,6 +93,16 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .nchip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:13px;font-weight:700;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
 .nchip svg{width:16px;height:16px}
 .nchip.on{border-color:var(--yel);color:var(--yel)}
+.nchip.y{background:var(--yel);border-color:var(--yel);color:#00071a}
+.nchip[hidden]{display:none}
+.nmine{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
+.nmine[hidden]{display:none}
+.nmine .mi{position:relative;display:flex;flex-direction:column;gap:4px;align-items:center;background:var(--panel2);border:2px solid transparent;border-radius:10px;padding:6px;cursor:pointer;min-width:0}
+.nmine .mi.on{border-color:var(--yel)}
+.nmine .mi canvas{height:48px;max-width:100%;background:#fff;border-radius:4px;image-rendering:pixelated}
+.nmine .mi span{font-size:11px;color:var(--txt);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nmine .mi button{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;border:0;background:var(--red);color:#fff;font-size:10px;font-weight:900;cursor:pointer;padding:0 6px}
+.nmine .empty{grid-column:1/-1;color:var(--mut);font-size:13px;text-align:center;padding:10px}
 .nthumb{position:relative;flex:none}
 .nthumb[hidden]{display:none}
 .nthumb canvas{height:44px;display:block;background:#fff;border-radius:6px;image-rendering:pixelated}
@@ -227,8 +237,12 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
         <button class="nchip" id="nBankBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>Banque</button>
         <button class="nchip" id="nImpBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Importer</button>
         <button class="nchip" id="nQrBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>QR code</button>
+        <button class="nchip" id="nMineBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Mes images</button>
+        <button class="nchip y" id="nSaveBtn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6L12 16.7 6.6 19.6l1.1-6L3.2 9.4l6.1-.8z"/></svg>Enregistrer</button>
         <input type="file" id="nImgFile" accept="image/*" hidden>
       </div>
+      <div class="nqr" id="nSaveRow" hidden><input id="nSaveName" placeholder="Nom de l'image (ex. Ma vitrine Vinted)" autocomplete="off" maxlength="40"><button class="btn s y" id="nSaveOk">OK</button></div>
+      <div class="nmine" id="nMine" hidden></div>
       <div class="nbank" id="nBank" hidden></div>
       <div class="nqr" id="nQrRow" hidden><input id="nQrText" placeholder="Lien ou texte du QR code" autocomplete="off"><button class="btn s y" id="nQrOk">OK</button></div>
     </div>
@@ -283,7 +297,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.7.9';
+const APP_VERSION = '1.8.0';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1705,16 +1719,46 @@ async function niimPrint() {
 }
 function closeNiim() { $('niim').classList.remove('on'); }
 // Image choisie : miniature + bouton retirer ; banque : picto sélectionné encadré
+// Miniature d'une image (picto, QR, image importée) dans un canvas, 86 points de haut
+function niimThumb(cv, img) {
+  const w = img.w ? Math.round(img.w * 86 / img.h) : 86;
+  cv.width = w; cv.height = 86;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 86);
+  if (img.qr) { const qr = niimQr(img.qr); if (qr) { const k = 86 / qr.n; x.fillStyle = '#000'; for (let r = 0; r < qr.n; r++) for (let cc = 0; cc < qr.n; cc++) if (qr.q.isDark(r, cc)) x.fillRect(cc * k, r * k, k + .5, k + .5); } }
+  else if (img.p) niimDrawPicto(x, img.p, 0, 0, 86); else niimDrawImported(x, img, 0, 0, w, 86);
+}
+/* Mes images : images enregistrées avec un nom (QR de la vitrine, logo…), gardées sur ce téléphone */
+const LS_NIIM_MINE = 'koalabel.niim.mine.v1';
+let niimMine = lsGet(LS_NIIM_MINE, []);
+const niimImgKey = img => JSON.stringify(img || null);
+function niimIsSaved(img) { const k = niimImgKey(img); return niimMine.some(m => niimImgKey(m.img) === k); }
+function niimDefaultName(img) {
+  if (img.qr) { try { const u = new URL(img.qr); return 'QR ' + u.hostname.replace(/^www\./, ''); } catch (e) { return 'QR ' + img.qr.slice(0, 20); } }
+  if (img.p) return (NIIM_PICTOS.find(o => o.id === img.p) || {}).nom || 'Picto';
+  return 'Mon image';
+}
+function niimRenderMine() {
+  const box = $('nMine'); box.innerHTML = '';
+  if (!niimMine.length) { box.innerHTML = '<div class="empty">Aucune image enregistrée. Choisis une image, puis touche « Enregistrer ».</div>'; return; }
+  const cur = niimImgKey(niim.img);
+  for (const m of niimMine) {
+    const el = document.createElement('div'); el.className = 'mi' + (niimImgKey(m.img) === cur ? ' on' : '');
+    el.innerHTML = `<canvas></canvas><span>${esc(m.name)}</span><button aria-label="Supprimer">✕</button>`;
+    niimThumb(el.querySelector('canvas'), m.img);
+    el.onclick = e => { if (e.target.tagName === 'BUTTON') return; niim.img = m.img; $('nMine').hidden = true; niimSave(); niimShowImg(); niimPaint(); };
+    twoTap(el.querySelector('button'), 'Suppr. ?', () => {
+      niimMine = niimMine.filter(o => o !== m); lsSet(LS_NIIM_MINE, niimMine); niimRenderMine(); niimShowImg();
+    });
+    box.appendChild(el);
+  }
+}
 function niimShowImg() {
   const img = niim.img, cv = $('nImgPrev');
   $('nThumb').hidden = !img;
-  if (img) {
-    const w = img.w ? Math.round(img.w * 86 / img.h) : 86;
-    cv.width = w; cv.height = 86;
-    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 86);
-    if (img.qr) { const qr = niimQr(img.qr); if (qr) { const k = 86 / qr.n; x.fillStyle = '#000'; for (let r = 0; r < qr.n; r++) for (let cc = 0; cc < qr.n; cc++) if (qr.q.isDark(r, cc)) x.fillRect(cc * k, r * k, k + .5, k + .5); } }
-    else if (img.p) niimDrawPicto(x, img.p, 0, 0, 86); else niimDrawImported(x, img, 0, 0, w, 86);
-  }
+  if (img) niimThumb(cv, img);
+  $('nSaveBtn').hidden = !img || niimIsSaved(img);
+  if ($('nSaveBtn').hidden) $('nSaveRow').hidden = true;
+  $('nMineBtn').classList.toggle('on', !$('nMine').hidden);
   $('nBank').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!img && img.p === b.dataset.p));
   $('nBankBtn').classList.toggle('on', !$('nBank').hidden);
   $('nQrBtn').classList.toggle('on', !$('nQrRow').hidden);
@@ -1754,7 +1798,23 @@ if (NATIVE && typeof NATIVE.niimPrint === 'function') {
     if (k === 'align') niim.fmt.align = b.dataset.v; else niim.fmt[k] = !niim.fmt[k];
     niimSave(); niimShowFmt(); niimPaint();
   });
-  $('nBankBtn').onclick = () => { niimBuildBank(); $('nBank').hidden = !$('nBank').hidden; $('nQrRow').hidden = true; niimShowImg(); };
+  const niimPanel = id => ['nBank', 'nQrRow', 'nMine', 'nSaveRow'].forEach(k => { if (k !== id) $(k).hidden = true; });
+  $('nBankBtn').onclick = () => { niimBuildBank(); niimPanel('nBank'); $('nBank').hidden = !$('nBank').hidden; niimShowImg(); };
+  $('nMineBtn').onclick = () => { niimPanel('nMine'); $('nMine').hidden = !$('nMine').hidden; if (!$('nMine').hidden) niimRenderMine(); niimShowImg(); };
+  $('nSaveBtn').onclick = () => {
+    niimPanel('nSaveRow'); $('nSaveRow').hidden = !$('nSaveRow').hidden;
+    if (!$('nSaveRow').hidden) { $('nSaveName').value = niimDefaultName(niim.img); $('nSaveName').focus(); $('nSaveName').select(); }
+  };
+  const saveOk = () => {
+    if (!niim.img) return;
+    const name = $('nSaveName').value.trim() || niimDefaultName(niim.img);
+    niimMine = [{ name, img: niim.img }, ...niimMine.filter(m => niimImgKey(m.img) !== niimImgKey(niim.img))].slice(0, 30);
+    lsSet(LS_NIIM_MINE, niimMine);
+    $('nSaveRow').hidden = true; niimShowImg();
+    $('nStatus').textContent = '';
+  };
+  $('nSaveOk').onclick = saveOk;
+  $('nSaveName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveOk(); } };
   $('nImpBtn').onclick = () => $('nImgFile').click();
   $('nImgFile').onchange = async () => {
     const f = $('nImgFile').files[0]; $('nImgFile').value = '';
@@ -1764,7 +1824,7 @@ if (NATIVE && typeof NATIVE.niimPrint === 'function') {
   };
   $('nImgDel').onclick = () => { niim.img = null; $('nQrRow').hidden = true; niimSave(); niimShowImg(); niimPaint(); };
   $('nQrBtn').onclick = () => {
-    $('nBank').hidden = true;
+    niimPanel('nQrRow');
     $('nQrRow').hidden = !$('nQrRow').hidden;
     if (!$('nQrRow').hidden) { $('nQrText').value = niim.img && niim.img.qr || ''; $('nQrText').focus(); }
     niimShowImg();
