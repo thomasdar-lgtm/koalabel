@@ -126,7 +126,8 @@ class MainActivity : ComponentActivity() {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         else web.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
-        handleIntent(intent)
+        // Appli recréée par Android (savedInstanceState) : l'intention de départ a déjà été traitée
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -163,6 +164,9 @@ class MainActivity : ComponentActivity() {
     /* ---------- PDF reçus (Partager / Ouvrir avec) ---------- */
     private fun handleIntent(i: Intent?) {
         i ?: return
+        // Rouverte depuis les applis récentes : Android renvoie le dernier partage reçu.
+        // Sans ce filtre, l'ancien bordereau était réimporté… et réimprimé avec l'impression automatique.
+        if ((i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         val uris = mutableListOf<Uri>()
         val link = if (i.action == Intent.ACTION_SEND && i.type?.startsWith("text/") == true)
             Regex("https?://\\S+").find(i.getStringExtra(Intent.EXTRA_TEXT) ?: "")?.value else null
