@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_VERSION = '1.7.5';
+const CACHE_VERSION = '1.7.6';
 const CACHE = 'koalabel-' + CACHE_VERSION;
 const CORE = [
   './',
@@ -10,7 +10,8 @@ const CORE = [
   'icon-maskable-512.png',
   'lib/pdf.min.js',
   'lib/pdf.worker.min.js',
-  'lib/pdf-lib.min.js'
+  'lib/pdf-lib.min.js',
+  'lib/niim-pictos.js'
 ];
 
 self.addEventListener('install', e => {

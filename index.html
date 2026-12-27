@@ -90,6 +90,13 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .nrec{display:flex;flex-direction:column;gap:8px}
 .nrec[hidden]{display:none}
 .nfmt{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.nimg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nimg canvas{height:40px;background:#fff;border-radius:4px;image-rendering:pixelated}
+.nbank{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
+.nbank[hidden]{display:none}
+.nbank button{background:#fff;border:2px solid transparent;border-radius:10px;padding:4px;cursor:pointer;aspect-ratio:1}
+.nbank button.on{border-color:var(--yel)}
+.nbank canvas{width:100%;height:100%;image-rendering:pixelated}
 .nfmt .ib.on{background:var(--yel);border-color:var(--yel);color:#00071a}
 .nfmt .sep{width:6px}
 .nfmt select{font:inherit;font-size:13px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px 6px;margin-left:auto}
@@ -179,6 +186,11 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
   <div class="nbody">
     <canvas id="nPrev" width="240" height="96"></canvas>
     <textarea id="nText" rows="3" placeholder="Texte ou emojis — une ligne par ligne d'étiquette"></textarea>
+    <div class="nrow nimg"><span>Image</span><canvas id="nImgPrev" width="96" height="96" hidden></canvas>
+      <button class="btn s" id="nBankBtn">Banque</button><button class="btn s" id="nImpBtn">Importer</button>
+      <button class="ib sm" id="nImgDel" aria-label="Retirer l'image" hidden>✕</button>
+      <input type="file" id="nImgFile" accept="image/*" hidden></div>
+    <div class="nbank" id="nBank" hidden></div>
     <div class="nfmt" id="nFmt">
       <button class="ib sm" data-f="align" data-v="l" aria-label="Aligner à gauche"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button>
       <button class="ib sm" data-f="align" data-v="c" aria-label="Centrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button>
@@ -233,9 +245,10 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 
 <script src="lib/pdf.min.js"></script>
 <script src="lib/pdf-lib.min.js"></script>
+<script src="lib/niim-pictos.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.7.5';
+const APP_VERSION = '1.7.6';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1462,7 +1475,8 @@ function niimSetRoll(roll) {
   const cv = $('nPrev'); cv.width = NW; cv.height = NH; cv.style.aspectRatio = `${NW} / ${NH}`;
 }
 niim.fmt = Object.assign({}, NIIM_FMT, niim.fmt || {});
-function niimSpec() { return { text: $('nText').value.replace(/\s+$/, ''), fmt: Object.assign({}, niim.fmt) }; }
+// img : null, { p: id d'un picto de la banque } ou { w, h, d } (image importée, points noirs en base64)
+function niimSpec() { return { text: $('nText').value.replace(/\s+$/, ''), fmt: Object.assign({}, niim.fmt), img: niim.img || null }; }
 function niimCanvas(spec) {
   const f = Object.assign({}, NIIM_FMT, spec.fmt || {});
   const c = document.createElement('canvas'); c.width = NW; c.height = NH;
@@ -1471,19 +1485,31 @@ function niimCanvas(spec) {
   if (f.frame) { x.strokeStyle = '#000'; x.lineWidth = 3; x.strokeRect(2.5, 2.5, NW - 5, NH - 5); }
   const lines = (spec.text || '').split('\n').map(l => l.trim());
   while (lines.length && !lines[lines.length - 1]) lines.pop();
+  const m = f.frame ? 10 : 5;
+  // image : carré à gauche (ou centrée si pas de texte) ; le texte occupe la place restante
+  let ax0 = m, ax1 = NW - m;
+  if (spec.img) {
+    const box = NH - 2 * m;
+    let iw = box, ih = box;
+    if (spec.img.w) { const k = Math.min(box / spec.img.h, (NW * 0.45) / spec.img.w); iw = Math.round(spec.img.w * k); ih = Math.round(spec.img.h * k); }
+    const ix = lines.length ? m : Math.round((NW - iw) / 2), iy = Math.round((NH - ih) / 2);
+    if (spec.img.p) niimDrawPicto(x, spec.img.p, ix, iy, box);
+    else niimDrawImported(x, spec.img, ix, iy, iw, ih);
+    ax0 = ix + iw + 6;
+  }
   if (!lines.length) return c;
   const fam = 'system-ui, -apple-system, Roboto, "Segoe UI", sans-serif';
-  const m = f.frame ? 10 : 5;
+  const aw = ax1 - ax0;
   let size = NIIM_SIZES[f.size] || 90, lh = 0;
   for (; size > 8; size--) {
     x.font = `${f.bold ? 800 : 500} ${size}px ${fam}`;
     lh = size * 1.08;
     const w = Math.max(...lines.map(l => x.measureText(l).width));
-    if (w <= NW - 2 * m && lh * lines.length <= NH - 2 * m) break;
+    if (w <= aw && lh * lines.length <= NH - 2 * m) break;
   }
   x.fillStyle = '#000'; x.textBaseline = 'middle';
   x.textAlign = f.align === 'l' ? 'left' : f.align === 'r' ? 'right' : 'center';
-  const tx = f.align === 'l' ? m : f.align === 'r' ? NW - m : NW / 2;
+  const tx = f.align === 'l' ? ax0 : f.align === 'r' ? ax1 : (ax0 + ax1) / 2;
   const y0 = (NH - lh * lines.length) / 2 + lh / 2;
   lines.forEach((l, i) => x.fillText(l, tx, y0 + i * lh + size * 0.04));
   return c;
@@ -1503,6 +1529,7 @@ function niimDraw(cv, dots) {
 // Texte gris : seuil franc à 128. Emojis (pixels colorés) : silhouette nette (seuil 200)
 // + contour des zones colorées, pour que les emojis clairs (étoile jaune…) restent visibles.
 function niimDots(c) {
+  const NW = c.width, NH = c.height;   // n'importe quelle taille (étiquette, image importée)
   const d = c.getContext('2d').getImageData(0, 0, NW, NH).data, n = NW * NH;
   const lum = new Float32Array(n), col = new Uint8Array(n), out = new Uint8Array(n);
   for (let i = 0, j = 0; i < n; i++, j += 4) {
@@ -1518,6 +1545,25 @@ function niimDots(c) {
     out[i] = edge || lum[i] < 200 ? 1 : 0;
   }
   return out;
+}
+// Image importée : ramenée à 12 mm de haut, convertie en points noirs une fois pour toutes
+async function niimImport(file) {
+  const bmp = await createImageBitmap(file);
+  const box = NH - 10, k = Math.min(box / bmp.height, (NW * 0.45) / bmp.width, 1e9);
+  const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h);
+  if (bmp.close) bmp.close();
+  const dots = niimDots(c);
+  return { w, h, d: u8ToB64(dots) };
+}
+function niimDrawImported(x, img, ix, iy, iw, ih) {
+  const dots = b64ToU8(img.d), c = document.createElement('canvas'); c.width = img.w; c.height = img.h;
+  const cx = c.getContext('2d'), im = cx.createImageData(img.w, img.h);
+  for (let i = 0; i < dots.length; i++) { const v = dots[i] ? 0 : 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+  cx.putImageData(im, 0, 0);
+  x.imageSmoothingEnabled = false; x.drawImage(c, ix, iy, iw, ih); x.imageSmoothingEnabled = true;
 }
 // Sens de l'imprimante : ligne r = colonne r de l'étiquette ; point c = rangée (NH-1-c) ; bit fort à gauche
 function niimRows(dots) {
@@ -1544,7 +1590,8 @@ function niimSave() { niim.text = $('nText').value; lsSet(LS_NIIM, niim); }
 function niimLoad(spec) {
   $('nText').value = spec.text;
   niim.fmt = Object.assign({}, NIIM_FMT, spec.fmt || {});
-  niimSave(); niimShowFmt(); niimPaint();
+  niim.img = spec.img || null;
+  niimSave(); niimShowFmt(); niimShowImg(); niimPaint();
 }
 function niimQty(d) { niim.qty = clamp(niim.qty + d, 1, 50); $('nQty').textContent = niim.qty; niimSave(); }
 const niimCbs = {}; let niimSeq = 0;
@@ -1553,7 +1600,7 @@ window.__koaNiimDone = (id, err) => { const c = niimCbs[id]; delete niimCbs[id];
 const LS_NIIM_REC = 'koalabel.niim.recent.v1';
 // anciennes entrées (texte seul) : mise en forme par défaut
 let niimRecent = lsGet(LS_NIIM_REC, []).map(r => typeof r === 'string' ? { text: r, fmt: Object.assign({}, NIIM_FMT) } : r);
-const niimKey = r => JSON.stringify([r.text, Object.assign({}, NIIM_FMT, r.fmt)]);
+const niimKey = r => JSON.stringify([r.text, Object.assign({}, NIIM_FMT, r.fmt), r.img || null]);
 function niimRemember(spec) {
   const k = niimKey(spec);
   niimRecent = [spec, ...niimRecent.filter(r => niimKey(r) !== k)].slice(0, 15);
@@ -1565,7 +1612,8 @@ function niimRenderRecent() {
   list.innerHTML = '';
   for (const t of niimRecent) {
     const row = document.createElement('div'); row.className = 'nr';
-    row.innerHTML = `<canvas width="${NW}" height="${NH}" style="aspect-ratio:${NW}/${NH}"></canvas><span>${esc(t.text.replace(/\n/g, ' · '))}</span>
+    const label = t.text.replace(/\n/g, ' · ') || (t.img && t.img.p ? (NIIM_PICTOS.find(o => o.id === t.img.p) || {}).nom : 'Image');
+    row.innerHTML = `<canvas width="${NW}" height="${NH}" style="aspect-ratio:${NW}/${NH}"></canvas><span>${esc(label || '')}</span>
       <button class="ib sm" data-a="print" title="Réimprimer" aria-label="Réimprimer">${I_PRINT}</button>
       <button class="ib sm" data-a="del" title="Retirer" aria-label="Retirer">✕</button>`;
     const cv = row.querySelector('canvas');
@@ -1581,7 +1629,7 @@ async function niimPrint() {
   const b = $('nPrint');
   if (b.disabled) return;
   const spec = niimSpec();
-  if (!spec.text.trim()) { $('nStatus').textContent = 'Écris un texte d\'abord'; return; }
+  if (!spec.text.trim() && !spec.img) { $('nStatus').textContent = 'Écris un texte ou choisis une image d\'abord'; return; }
   b.disabled = true; b.textContent = 'Impression…'; $('nStatus').textContent = '';
   document.querySelectorAll('.nr [data-a=print]').forEach(x => x.disabled = true);
   try {
@@ -1596,6 +1644,31 @@ async function niimPrint() {
   finally { b.disabled = false; b.textContent = 'Imprimer'; document.querySelectorAll('.nr [data-a=print]').forEach(x => x.disabled = false); }
 }
 function closeNiim() { $('niim').classList.remove('on'); }
+// Image choisie : miniature + bouton retirer ; banque : picto sélectionné encadré
+function niimShowImg() {
+  const img = niim.img, cv = $('nImgPrev');
+  cv.hidden = !img; $('nImgDel').hidden = !img;
+  if (img) {
+    const w = img.w ? Math.round(img.w * 86 / img.h) : 86;
+    cv.width = w; cv.height = 86;
+    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 86);
+    if (img.p) niimDrawPicto(x, img.p, 0, 0, 86); else niimDrawImported(x, img, 0, 0, w, 86);
+  }
+  $('nBank').querySelectorAll('button').forEach(b => b.classList.toggle('on', !!img && img.p === b.dataset.p));
+}
+function niimBuildBank() {
+  const bank = $('nBank');
+  if (bank.childElementCount) return;
+  for (const p of NIIM_PICTOS) {
+    const b = document.createElement('button'); b.dataset.p = p.id; b.title = p.nom; b.setAttribute('aria-label', p.nom);
+    const cv = document.createElement('canvas'); cv.width = cv.height = 48;
+    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 48, 48);
+    niimDrawPicto(x, p.id, 2, 2, 44);
+    b.appendChild(cv);
+    b.onclick = () => { niim.img = { p: p.id }; niimSave(); niimShowImg(); niimPaint(); bank.hidden = true; };
+    bank.appendChild(b);
+  }
+}
 // Connexion gardée tant que l'appli est ouverte ; « Libérer » la rend à un autre téléphone
 function niimShowState(on) {
   $('nConn').classList.toggle('on', !!on);
@@ -1615,6 +1688,16 @@ if (NATIVE && typeof NATIVE.niimPrint === 'function') {
     if (k === 'align') niim.fmt.align = b.dataset.v; else niim.fmt[k] = !niim.fmt[k];
     niimSave(); niimShowFmt(); niimPaint();
   });
+  $('nBankBtn').onclick = () => { niimBuildBank(); $('nBank').hidden = !$('nBank').hidden; niimShowImg(); };
+  $('nImpBtn').onclick = () => $('nImgFile').click();
+  $('nImgFile').onchange = async () => {
+    const f = $('nImgFile').files[0]; $('nImgFile').value = '';
+    if (!f) return;
+    try { niim.img = await niimImport(f); niimSave(); niimShowImg(); niimPaint(); $('nBank').hidden = true; }
+    catch (e) { $('nStatus').textContent = 'Image illisible'; }
+  };
+  $('nImgDel').onclick = () => { niim.img = null; niimSave(); niimShowImg(); niimPaint(); };
+  niimShowImg();
   $('nSize').onchange = e => { niim.fmt.size = +e.target.value; niimSave(); niimPaint(); };
   $('openNiim').onclick = () => {
     $('niim').classList.add('on'); niimPaint(); niimRenderRecent();
