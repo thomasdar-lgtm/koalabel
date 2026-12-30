@@ -28,7 +28,7 @@ import java.io.FileOutputStream
 object DocPrint {
     class Doc(val name: String, val mime: String, val bytes: ByteArray)
 
-    fun print(act: Activity, docs: List<Doc>) {
+    fun print(act: Activity, docs: List<Doc>, color: Boolean = true) {
         val dir = File(act.cacheDir, "print").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val jobs = mutableListOf<Pair<String, File>>()
         docs.filter { it.mime == "application/pdf" }.forEachIndexed { k, d ->
@@ -43,7 +43,7 @@ object DocPrint {
         val pm = act.getSystemService(Context.PRINT_SERVICE) as PrintManager
         val attrs = PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-            .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+            .setColorMode(if (color) PrintAttributes.COLOR_MODE_COLOR else PrintAttributes.COLOR_MODE_MONOCHROME)
             .build()
         for ((name, f) in jobs) pm.print("KoaLabel – $name", FileAdapter(name, f), attrs)
     }

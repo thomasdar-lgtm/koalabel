@@ -121,6 +121,9 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .noffbar .nchip{flex:none}
 .sc2{grid-template-columns:repeat(3,minmax(0,1fr))}
 .scgo{width:100%;padding:14px;font-size:16px}
+.sccopy{display:flex;gap:10px;align-items:center}
+.sccopy>.btn{flex:1}
+.sccopy .nqty{flex:none;width:112px}
 .scpages{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
 .scpages .pg{position:relative;background:#fff;border-radius:6px;overflow:hidden;aspect-ratio:210/297;display:flex;align-items:center;justify-content:center}
 .scpages img{width:100%;height:100%;object-fit:contain}
@@ -279,6 +282,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
       <label><span>Rendu</span><select id="scDoc"><option value="0">Original</option><option value="1">Net</option></select></label>
     </div>
     <button class="btn y scgo" id="scGo">Scanner la page</button>
+    <div class="sccopy"><button class="btn" id="scCopy">Photocopier</button><div class="nqty"><button class="ib xs" id="scMinus" aria-label="Moins">−</button><b id="scQty">1</b><button class="ib xs" id="scPlus" aria-label="Plus">+</button></div></div>
     <div class="nerr" id="scSt"></div>
     <div class="scpages" id="scPages"></div>
     <div class="scact" id="scAct" hidden>
@@ -402,7 +406,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.9';
+const APP_VERSION = '1.9.0';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 

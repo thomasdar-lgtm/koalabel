@@ -529,10 +529,10 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun printPdf(b64: String, name: String) {
+        fun printDoc(b64: String, name: String, color: Boolean) {
             val bytes = Base64.decode(b64, Base64.DEFAULT)
             runOnUiThread {
-                runCatching { DocPrint.print(this@MainActivity, listOf(DocPrint.Doc(name, "application/pdf", bytes))) }
+                runCatching { DocPrint.print(this@MainActivity, listOf(DocPrint.Doc(name, "application/pdf", bytes)), color) }
                     .onFailure { toast("Impression impossible : ${it.message}") }
             }
         }
