@@ -119,7 +119,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .noff b{font-size:14px;white-space:nowrap}
 .noffbar{display:flex;gap:8px;margin-top:8px;align-items:center}
 .noffbar .nchip{flex:none}
-.sc2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sc2{grid-template-columns:repeat(3,minmax(0,1fr))}
 .scgo{width:100%;padding:14px;font-size:16px}
 .scpages{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
 .scpages .pg{position:relative;background:#fff;border-radius:6px;overflow:hidden;aspect-ratio:210/297;display:flex;align-items:center;justify-content:center}
@@ -133,6 +133,8 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .svnav{display:flex;gap:8px;padding:10px 14px;background:var(--panel);border-top:1px solid var(--line)}
 .svnav[hidden]{display:none}
 .svnav .btn{flex:1}
+.svnav .btn{padding-left:6px;padding-right:6px}
+.svnav .btn.on{border-color:var(--yel);color:var(--yel)}
 .svnav .btn:disabled{opacity:.35}
 .scact{display:flex;flex-wrap:wrap;gap:8px}
 .scact[hidden]{display:none}
@@ -272,8 +274,9 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
   <div class="mhead"><b>Scanner</b><button class="btn s" id="closeScan" aria-label="Fermer">✕</button></div>
   <div class="stbody">
     <div class="ngrid sc2">
-      <label><span>Couleur</span><select id="scColor"><option value="1">Couleur</option><option value="0">Noir et blanc (gris)</option></select></label>
-      <label><span>Qualité</span><select id="scDpi"><option value="150">Rapide</option><option value="300">Normale</option><option value="600">Très fine (lent)</option></select></label>
+      <label><span>Couleur</span><select id="scColor"><option value="1">Couleur</option><option value="0">Gris</option></select></label>
+      <label><span>Qualité</span><select id="scDpi"><option value="150">Rapide</option><option value="300">Normale</option><option value="600">Très fine</option></select></label>
+      <label><span>Rendu</span><select id="scDoc"><option value="0">Original</option><option value="1">Net</option></select></label>
     </div>
     <button class="btn y scgo" id="scGo">Scanner la page</button>
     <div class="nerr" id="scSt"></div>
@@ -291,7 +294,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <div class="modal" id="scView">
   <div class="mhead"><b id="svTitle">Page 1</b><button class="btn s" id="svClose" aria-label="Fermer">✕</button></div>
   <div class="svbox" id="svBox"><img id="svImg" alt="Page scannée" draggable="false"></div>
-  <div class="svnav"><button class="btn" id="svRot">Tourner ↻</button><button class="btn" id="svCrop">Recadrer</button></div>
+  <div class="svnav"><button class="btn" id="svRot">Tourner ↻</button><button class="btn" id="svCrop">Recadrer</button><button class="btn" id="svDoc">Net</button></div>
   <div class="svnav" id="svNav"><button class="btn" id="svPrev">← Précédente</button><button class="btn" id="svNext">Suivante →</button></div>
 </div>
 
@@ -399,7 +402,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.8';
+const APP_VERSION = '1.8.9';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
