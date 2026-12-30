@@ -137,6 +137,14 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .scact{display:flex;flex-wrap:wrap;gap:8px}
 .scact[hidden]{display:none}
 .scact .btn{flex:1 1 30%}
+.sclab{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);border-top:1px solid var(--line);padding-top:12px;margin-bottom:8px}
+#scOld[hidden]{display:none}
+.scrow{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px}
+.scrow .go{display:flex;gap:12px;align-items:center;flex:1;min-width:0;cursor:pointer}
+.scrow img{width:42px;height:58px;border-radius:4px;background:#fff;object-fit:contain;flex:none}
+.scrow .t{min-width:0}
+.scrow .t b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scrow .t small{color:var(--mut);font-size:12px}
 .stbody{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
 .stx{color:var(--mut);font-size:13px;line-height:1.4;margin:0}
 .stin{width:100%;font:inherit;font-size:15px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px}
@@ -264,8 +272,9 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
       <button class="btn" id="scSave">Enregistrer</button>
       <button class="btn" id="scShare">Partager</button>
       <button class="btn" id="scPrint">Imprimer</button>
-      <button class="btn s" id="scNew">Tout effacer</button>
+      <button class="btn s" id="scNew">Nouveau scan</button>
     </div>
+    <div id="scOld" hidden><div class="sclab">Derniers scans</div><div id="scList"></div></div>
   </div>
 </div>
 
@@ -372,7 +381,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.6';
+const APP_VERSION = '1.8.7';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -2040,123 +2049,6 @@ function renderPresets() {
 }
 
 $('openSet').onclick = () => $('settings').classList.add('on');
-// Scanner (eSCL, imprimante Epson en Wi-Fi) : pages scannées puis PDF à enregistrer, partager ou imprimer
-if (NATIVE && typeof NATIVE.scanPage === 'function') {
-  const LS_SCAN = 'koalabel.scan.v1';
-  const sc = Object.assign({ color: '1', dpi: '300' }, lsGet(LS_SCAN, {}));
-  let pages = [], scSeq = 0, pdfSeq = 0, pdfCache = null;
-  $('openScan').hidden = false;
-  $('scColor').value = sc.color; $('scDpi').value = sc.dpi;
-  const keep = () => { sc.color = $('scColor').value; sc.dpi = $('scDpi').value; lsSet(LS_SCAN, sc); };
-  $('scColor').onchange = keep; $('scDpi').onchange = keep;
-  $('openScan').onclick = () => $('scan').classList.add('on');
-  $('closeScan').onclick = () => $('scan').classList.remove('on');
-  const paint = () => {
-    const box = $('scPages'); box.innerHTML = '';
-    pages.forEach((p, k) => {
-      const el = document.createElement('div'); el.className = 'pg';
-      el.innerHTML = `<img alt=""><span>${k + 1}</span><button aria-label="Retirer la page">✕</button>`;
-      el.querySelector('img').src = 'data:image/jpeg;base64,' + p.b64;
-      twoTap(el.querySelector('button'), '?', () => { pages.splice(k, 1); pdfCache = null; paint(); });
-      el.onclick = e => { if (!e.target.closest('button')) svOpen(k); };
-      box.appendChild(el);
-    });
-    $('scAct').hidden = !pages.length;
-    $('scGo').textContent = pages.length ? 'Scanner une autre page' : 'Scanner la page';
-  };
-  // Page en grand : pincer pour zoomer, glisser pour se déplacer, double appui = ×2,5 ou retour ; glisser de côté = page suivante
-  const sv = { k: 0, z: 1, x: 0, y: 0, pts: new Map(), start: null, tap: 0 };
-  const svImg = $('svImg'), svBox = $('svBox');
-  const svApply = () => {
-    const W = svBox.clientWidth, H = svBox.clientHeight, f = svImg.naturalWidth ? Math.min(W / svImg.naturalWidth, H / svImg.naturalHeight) : 1;
-    const mx = Math.max(0, (svImg.naturalWidth * f * sv.z - W) / 2), my = Math.max(0, (svImg.naturalHeight * f * sv.z - H) / 2);
-    sv.x = clamp(sv.x, -mx, mx); sv.y = clamp(sv.y, -my, my);
-    svImg.style.transform = `translate(${sv.x}px,${sv.y}px) scale(${sv.z})`;
-  };
-  // Zoom en gardant le point touché (px, py, mesurés depuis le centre) sous le doigt
-  const svZoom = (z, px, py, from = sv) => {
-    z = clamp(z, 1, 8);
-    const r = z / from.z; sv.x = px - (px - from.x) * r; sv.y = py - (py - from.y) * r; sv.z = z;
-  };
-  const svShow = k => {
-    sv.k = k; sv.z = 1; sv.x = sv.y = 0; sv.pts.clear(); sv.start = null;
-    svImg.src = 'data:image/jpeg;base64,' + pages[k].b64; svImg.style.transform = '';
-    $('svTitle').textContent = pages.length > 1 ? `Page ${k + 1} sur ${pages.length}` : 'Page 1';
-    $('svNav').hidden = pages.length < 2; $('svPrev').disabled = k === 0; $('svNext').disabled = k === pages.length - 1;
-  };
-  const svOpen = k => { $('scView').classList.add('on'); svShow(k); };
-  $('svClose').onclick = () => $('scView').classList.remove('on');
-  $('svPrev').onclick = () => { if (sv.k > 0) svShow(sv.k - 1); };
-  $('svNext').onclick = () => { if (sv.k < pages.length - 1) svShow(sv.k + 1); };
-  const svMid = () => {
-    const b = svBox.getBoundingClientRect(), P = [...sv.pts.values()], n = P.length;
-    return { x: P.reduce((a, p) => a + p.x, 0) / n - b.left - b.width / 2, y: P.reduce((a, p) => a + p.y, 0) / n - b.top - b.height / 2,
-      d: n > 1 ? Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y) : 0 };
-  };
-  const svGrab = () => { sv.start = sv.pts.size ? Object.assign(svMid(), { z: sv.z, ox: sv.x, oy: sv.y }) : null; };
-  svBox.onpointerdown = e => {
-    try { svBox.setPointerCapture(e.pointerId); } catch (_) { }
-    if (!sv.pts.size) sv.g = { x: e.clientX, y: e.clientY, t: e.timeStamp, multi: false };
-    sv.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (sv.pts.size > 1) sv.g.multi = true;
-    svGrab();
-  };
-  svBox.onpointermove = e => {
-    if (!sv.pts.has(e.pointerId)) return;
-    sv.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const m = svMid(), s = sv.start;
-    if (sv.pts.size > 1 && s.d) svZoom(s.z * m.d / s.d, s.x, s.y, { x: s.ox, y: s.oy, z: s.z });
-    else { sv.x = s.ox; sv.y = s.oy; }
-    sv.x += m.x - s.x; sv.y += m.y - s.y;
-    svApply();
-  };
-  const svUp = e => {
-    if (!sv.pts.delete(e.pointerId)) return;
-    if (sv.pts.size) { svGrab(); return; }
-    const g = sv.g, dx = e.clientX - g.x, dy = e.clientY - g.y;
-    if (e.type !== 'pointerup' || g.multi) return;
-    if (Math.hypot(dx, dy) < 10) {
-      if (e.timeStamp - sv.tap < 320) {
-        sv.tap = 0;
-        const b = svBox.getBoundingClientRect();
-        if (sv.z > 1.05) { sv.z = 1; sv.x = sv.y = 0; } else svZoom(2.5, e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2);
-        svApply();
-      } else sv.tap = e.timeStamp;
-    } else if (sv.z <= 1.05 && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) (dx < 0 ? $('svNext') : $('svPrev')).click();
-  };
-  svBox.onpointerup = svUp; svBox.onpointercancel = svUp;
-  window.addEventListener('resize', () => { if ($('scView').classList.contains('on')) svApply(); });
-  $('scGo').onclick = () => {
-    const id = ++scSeq;
-    $('scGo').disabled = true; $('scGo').textContent = 'Scan en cours…';
-    $('scSt').textContent = ''; $('scSt').classList.remove('ok');
-    NATIVE.scanPage(id, $('scColor').value === '1', +$('scDpi').value);
-  };
-  window.__koaScan = (id, err, b64, dpi) => {
-    if (id !== scSeq) return;
-    $('scGo').disabled = false;
-    if (err) { $('scSt').textContent = err; paint(); return; }
-    pages.push({ b64, dpi }); pdfCache = null; paint();
-    setTimeout(() => $('scPages').lastElementChild && $('scPages').lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
-  };
-  const pdfCbs = {};
-  window.__koaScanPdf = (id, err, b64) => { const c = pdfCbs[id]; delete pdfCbs[id]; if (c) c(err, b64); };
-  const makePdf = () => pdfCache ? Promise.resolve(pdfCache) : new Promise((res, rej) => {
-    const id = ++pdfSeq;
-    pdfCbs[id] = (err, b64) => err ? rej(new Error(err)) : res(pdfCache = b64);
-    NATIVE.scanPdf(id, JSON.stringify(pages));
-  });
-  const scName = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `Scan ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}h${z(d.getMinutes())}.pdf`; };
-  const act = (btn, f) => async () => {
-    const t = btn.textContent; btn.disabled = true; btn.textContent = '…';
-    try { f(await makePdf()); } catch (e) { $('scSt').textContent = e.message; }
-    finally { btn.disabled = false; btn.textContent = t; }
-  };
-  $('scSave').onclick = act($('scSave'), b => NATIVE.save(b, scName()));
-  $('scShare').onclick = act($('scShare'), b => NATIVE.share(b, scName()));
-  $('scPrint').onclick = act($('scPrint'), b => NATIVE.printPdf(b, scName()));
-  twoTap($('scNew'), 'Effacer ?', () => { pages = []; pdfCache = null; $('scSt').textContent = ''; paint(); });
-}
 // Test du scan (imprimante Epson en Wi-Fi) : rapport à copier
 if (NATIVE && typeof NATIVE.scanProbe === 'function') {
   $('scanLine').hidden = false;
@@ -2261,5 +2153,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 window.KoaLabel = { items, buildPdf, addFiles, presets: () => presets, version: APP_VERSION, dbAll, idle: () => !busy && items.every(i => i.error || i.blob) };
 </script>
+<script src="lib/scan.js"></script>
 </body>
 </html>
