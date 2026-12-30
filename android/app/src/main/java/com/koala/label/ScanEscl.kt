@@ -1,14 +1,9 @@
 package com.koala.label
 
 import android.content.Context
-import android.graphics.BitmapFactory
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.pdf.PdfDocument
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
-import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
@@ -167,19 +162,5 @@ object ScanEscl {
             if (code != 503 || System.currentTimeMillis() > end) throw Fail("Scan interrompu (code $code).")
             Thread.sleep(1000)
         }
-    }
-
-    // ---- PDF : une page par scan, à sa taille réelle ----
-    fun toPdf(pages: List<Pair<ByteArray, Int>>): ByteArray {
-        val pdf = PdfDocument()
-        pages.forEachIndexed { n, (jpg, dpi) ->
-            val bmp = BitmapFactory.decodeByteArray(jpg, 0, jpg.size) ?: return@forEachIndexed
-            val pw = (bmp.width * 72f / dpi).toInt(); val ph = (bmp.height * 72f / dpi).toInt()
-            val page = pdf.startPage(PdfDocument.PageInfo.Builder(pw, ph, n + 1).create())
-            page.canvas.drawBitmap(bmp, null, RectF(0f, 0f, pw.toFloat(), ph.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
-            pdf.finishPage(page); bmp.recycle()
-        }
-        val out = ByteArrayOutputStream(); pdf.writeTo(out); pdf.close()
-        return out.toByteArray()
     }
 }

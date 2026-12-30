@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_VERSION = '1.9.1';
+const CACHE_VERSION = '1.9.2';
 const CACHE = 'koalabel-' + CACHE_VERSION;
 const CORE = [
   './',

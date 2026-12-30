@@ -143,7 +143,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .svnav .btn:disabled{opacity:.35}
 .scact{display:flex;flex-wrap:wrap;gap:8px}
 .scact[hidden]{display:none}
-.scact .btn{flex:1 1 30%}
+.scact .btn{flex:1 1 40%;padding-left:8px;padding-right:8px;font-size:15px}
 #scCrop{z-index:61}
 #crCv{position:absolute}
 #crR{position:absolute;border:2px solid var(--yel);box-shadow:0 0 0 2000px #00071a99;touch-action:none;cursor:move}
@@ -290,7 +290,9 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <div class="nerr" id="scSt"></div>
     <div class="scpages" id="scPages"></div>
     <div class="scact" id="scAct" hidden>
-      <button class="btn" id="scSave">Enregistrer</button>
+      <input class="stin" id="scName" placeholder="Nom du document" autocomplete="off" maxlength="80" enterkeyhint="done" aria-label="Nom du document">
+      <button class="btn" id="scSave">Enregistrer PDF</button>
+      <button class="btn" id="scImg">Enregistrer image</button>
       <button class="btn" id="scShare">Partager</button>
       <button class="btn" id="scPrint">Imprimer</button>
       <button class="btn s" id="scNew">Nouveau scan</button>
@@ -410,7 +412,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 

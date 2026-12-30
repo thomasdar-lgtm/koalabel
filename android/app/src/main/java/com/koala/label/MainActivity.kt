@@ -400,12 +400,12 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
-    private fun saveFile(bytes: ByteArray, name: String) {
+    private fun saveFile(bytes: ByteArray, name: String, mime: String = "application/pdf", tell: Boolean = true) {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 val v = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, name)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    put(MediaStore.Downloads.MIME_TYPE, mime)
                 }
                 val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
                 contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
@@ -414,7 +414,7 @@ class MainActivity : ComponentActivity() {
                 val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
                 File(dir, name).writeBytes(bytes)
             }
-            toast("Enregistré dans Téléchargements")
+            if (tell) toast("Enregistré dans Téléchargements")
         } catch (e: Exception) {
             toast("Enregistrement impossible")
         }
@@ -501,7 +501,22 @@ class MainActivity : ComponentActivity() {
             cm.setPrimaryClip(android.content.ClipData.newPlainText("KoaLabel", t))
         }
 
-        // Scan (eSCL) : une page → JPEG en base64 ; PDF de plusieurs pages ; impression du PDF
+        // Page scannée en JPEG ; le message n'apparaît qu'après la dernière
+        @JavascriptInterface
+        fun saveImage(b64: String, name: String, last: Boolean) {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            if (Build.VERSION.SDK_INT < 29 &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                if (last) runOnUiThread {
+                    afterPerms = { ok -> toast(if (ok) "Autorisation donnée : touche à nouveau Enregistrer image" else "Autorisation refusée") }
+                    askPerms.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
+                }
+                return
+            }
+            saveFile(bytes, name, "image/jpeg", last)
+        }
+
+        // Scan (eSCL) : une page → JPEG en base64 ; impression du PDF
         @JavascriptInterface
         fun scanPage(id: Int, color: Boolean, dpi: Int) = scanArea(id, color, dpi, 210, 297)
 
@@ -516,18 +531,6 @@ class MainActivity : ComponentActivity() {
                     val msg = if (e is ScanEscl.Fail) e.message ?: "Scan impossible" else "Scan impossible : ${e.javaClass.simpleName} ${e.message ?: ""}"
                     js("__koaScan($id, ${JSONObject.quote(msg)}, null, 0)")
                 }
-            }
-        }
-
-        @JavascriptInterface
-        fun scanPdf(id: Int, json: String) {
-            thread {
-                try {
-                    val a = JSONArray(json)
-                    val pages = (0 until a.length()).map { a.getJSONObject(it).let { o -> Base64.decode(o.getString("b64"), Base64.DEFAULT) to o.getInt("dpi") } }
-                    val pdf = ScanEscl.toPdf(pages)
-                    js("__koaScanPdf($id, null, ${JSONObject.quote(Base64.encodeToString(pdf, Base64.NO_WRAP))})")
-                } catch (e: Exception) { js("__koaScanPdf($id, ${JSONObject.quote("PDF impossible : ${e.message}")}, null)") }
             }
         }
 
