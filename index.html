@@ -137,6 +137,16 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .scact{display:flex;flex-wrap:wrap;gap:8px}
 .scact[hidden]{display:none}
 .scact .btn{flex:1 1 30%}
+#scCrop{z-index:61}
+#crCv{position:absolute}
+#crR{position:absolute;border:2px solid var(--yel);box-shadow:0 0 0 2000px #00071a99;touch-action:none;cursor:move}
+#crR i{position:absolute;width:36px;height:36px;margin:-18px;display:flex;align-items:center;justify-content:center;touch-action:none}
+#crR i::after{content:'';width:14px;height:14px;border-radius:7px;background:var(--yel);border:2px solid #00071a}
+#crR i[data-h*=n]{top:0}#crR i[data-h*=s]{top:100%}#crR i[data-h*=w]{left:0}#crR i[data-h*=e]{left:100%}
+#crR i[data-h=n],#crR i[data-h=s]{left:50%}#crR i[data-h=w],#crR i[data-h=e]{top:50%}
+.cran{align-items:center;font-size:13px;color:var(--mut)}
+.cran input{flex:1;min-width:0;accent-color:var(--yel)}
+.cran b{min-width:48px;text-align:right;color:var(--txt)}
 .sclab{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);border-top:1px solid var(--line);padding-top:12px;margin-bottom:8px}
 #scOld[hidden]{display:none}
 .scrow{display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:8px}
@@ -281,7 +291,15 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <div class="modal" id="scView">
   <div class="mhead"><b id="svTitle">Page 1</b><button class="btn s" id="svClose" aria-label="Fermer">✕</button></div>
   <div class="svbox" id="svBox"><img id="svImg" alt="Page scannée" draggable="false"></div>
+  <div class="svnav"><button class="btn" id="svRot">Tourner ↻</button><button class="btn" id="svCrop">Recadrer</button></div>
   <div class="svnav" id="svNav"><button class="btn" id="svPrev">← Précédente</button><button class="btn" id="svNext">Suivante →</button></div>
+</div>
+
+<div class="modal" id="scCrop">
+  <div class="mhead"><b>Recadrer</b><button class="btn s" id="crClose" aria-label="Fermer">✕</button></div>
+  <div class="svbox" id="crBox"><canvas id="crCv"></canvas><div id="crR"><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div></div>
+  <div class="svnav cran"><span>Redresser</span><input type="range" id="crAng" min="-15" max="15" step="0.25" aria-label="Redresser"><b id="crAngV">0°</b></div>
+  <div class="svnav"><button class="btn" id="crAuto">Auto</button><button class="btn" id="crAll">Tout</button><button class="btn y" id="crOk">Valider</button></div>
 </div>
 
 <div class="modal" id="scanTest">
@@ -381,7 +399,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.7';
+const APP_VERSION = '1.8.8';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1495,7 +1513,7 @@ async function autoPrintShared(files) {
 window.__koaBack = () => {
   if (ed.it) { closeEditor(); return true; }
   if (view.rec) { closeViewer(); return true; }
-  for (const id of ['scView', 'scan', 'scanTest', 'niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
+  for (const id of ['scCrop', 'scView', 'scan', 'scanTest', 'niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
   return false;
 };
 
