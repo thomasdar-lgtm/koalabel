@@ -110,7 +110,7 @@ object ScanEscl {
     }
 
     // ---- Un scan de la vitre : renvoie le JPEG ----
-    fun scan(ctx: Context, color: Boolean, dpiWanted: Int): Pair<ByteArray, Int> {
+    fun scan(ctx: Context, color: Boolean, dpiWanted: Int, wMm: Int = 210, hMm: Int = 297): Pair<ByteArray, Int> {
         val b = base(ctx)
         val caps = String(get(b + "ScannerCapabilities").second)
         val platen = caps.substringAfter("Platen", caps)
@@ -123,8 +123,8 @@ object ScanEscl {
             platen.contains("Grayscale8") -> "Grayscale8"
             else -> "RGB24"
         }
-        // A4 en 1/300 de pouce (2480 × 3508), limité à la vitre
-        val w = minOf(2480, maxW); val h = minOf(3508, maxH)
+        // Zone depuis le coin repéré, en 1/300 de pouce (A4 = 2480 × 3508), limitée à la vitre
+        val w = minOf(Math.round(wMm * 300 / 25.4f), maxW); val h = minOf(Math.round(hMm * 300 / 25.4f), maxH)
         val settings = """<?xml version="1.0" encoding="UTF-8"?>
 <scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="$NS_PWG">
   <pwg:Version>2.0</pwg:Version>

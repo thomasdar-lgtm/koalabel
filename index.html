@@ -121,6 +121,8 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .noffbar .nchip{flex:none}
 .sc2{grid-template-columns:repeat(3,minmax(0,1fr))}
 .scgo{width:100%;padding:14px;font-size:16px}
+.sccard{background:var(--panel);border:1px solid var(--yel);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.sccard[hidden],#scCardGo[hidden]{display:none}
 .sccopy{display:flex;gap:10px;align-items:center}
 .sccopy>.btn{flex:1}
 .sccopy .nqty{flex:none;width:112px}
@@ -283,6 +285,8 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     </div>
     <button class="btn y scgo" id="scGo">Scanner la page</button>
     <div class="sccopy"><button class="btn" id="scCopy">Photocopier</button><div class="nqty"><button class="ib xs" id="scMinus" aria-label="Moins">−</button><b id="scQty">1</b><button class="ib xs" id="scPlus" aria-label="Plus">+</button></div></div>
+    <button class="btn" id="scCardGo">Carte recto verso</button>
+    <div class="sccard" id="scCard" hidden><b id="scCardT"></b><p class="stx" id="scCardP"></p><div class="scact"><button class="btn y" id="scCardOk"></button><button class="btn" id="scCardNo">Annuler</button></div></div>
     <div class="nerr" id="scSt"></div>
     <div class="scpages" id="scPages"></div>
     <div class="scact" id="scAct" hidden>
@@ -406,7 +410,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 

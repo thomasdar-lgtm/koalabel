@@ -503,10 +503,13 @@ class MainActivity : ComponentActivity() {
 
         // Scan (eSCL) : une page → JPEG en base64 ; PDF de plusieurs pages ; impression du PDF
         @JavascriptInterface
-        fun scanPage(id: Int, color: Boolean, dpi: Int) {
+        fun scanPage(id: Int, color: Boolean, dpi: Int) = scanArea(id, color, dpi, 210, 297)
+
+        @JavascriptInterface
+        fun scanArea(id: Int, color: Boolean, dpi: Int, wMm: Int, hMm: Int) {
             thread {
                 try {
-                    val (jpg, d) = ScanEscl.scan(this@MainActivity, color, dpi)
+                    val (jpg, d) = ScanEscl.scan(this@MainActivity, color, dpi, wMm, hMm)
                     js("__koaScan($id, null, ${JSONObject.quote(Base64.encodeToString(jpg, Base64.NO_WRAP))}, $d)")
                 } catch (e: Exception) {
                     if (e !is ScanEscl.Fail) ScanEscl.forget(this@MainActivity)   // adresse changée ? on recherchera au prochain scan
