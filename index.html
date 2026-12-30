@@ -126,6 +126,14 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .scpages img{width:100%;height:100%;object-fit:contain}
 .scpages .pg span{position:absolute;left:6px;bottom:6px;background:#00071acc;color:#fff;font-size:12px;font-weight:700;border-radius:6px;padding:2px 6px}
 .scpages .pg button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:13px;border:0;background:var(--red);color:#fff;font-weight:900;cursor:pointer}
+.scpages .pg{cursor:zoom-in}
+#scView{z-index:60}
+.svbox{flex:1;min-height:0;overflow:hidden;touch-action:none;position:relative}
+.svbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;transform-origin:50% 50%}
+.svnav{display:flex;gap:8px;padding:10px 14px;background:var(--panel);border-top:1px solid var(--line)}
+.svnav[hidden]{display:none}
+.svnav .btn{flex:1}
+.svnav .btn:disabled{opacity:.35}
 .scact{display:flex;flex-wrap:wrap;gap:8px}
 .scact[hidden]{display:none}
 .scact .btn{flex:1 1 30%}
@@ -261,6 +269,12 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
   </div>
 </div>
 
+<div class="modal" id="scView">
+  <div class="mhead"><b id="svTitle">Page 1</b><button class="btn s" id="svClose" aria-label="Fermer">✕</button></div>
+  <div class="svbox" id="svBox"><img id="svImg" alt="Page scannée" draggable="false"></div>
+  <div class="svnav" id="svNav"><button class="btn" id="svPrev">← Précédente</button><button class="btn" id="svNext">Suivante →</button></div>
+</div>
+
 <div class="modal" id="scanTest">
   <div class="mhead"><b>Test du scan</b><button class="btn s" id="closeScanTest" aria-label="Fermer">✕</button></div>
   <div class="stbody">
@@ -358,7 +372,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.5';
+const APP_VERSION = '1.8.6';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1472,7 +1486,7 @@ async function autoPrintShared(files) {
 window.__koaBack = () => {
   if (ed.it) { closeEditor(); return true; }
   if (view.rec) { closeViewer(); return true; }
-  for (const id of ['scan', 'scanTest', 'niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
+  for (const id of ['scView', 'scan', 'scanTest', 'niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
   return false;
 };
 
@@ -2044,11 +2058,74 @@ if (NATIVE && typeof NATIVE.scanPage === 'function') {
       el.innerHTML = `<img alt=""><span>${k + 1}</span><button aria-label="Retirer la page">✕</button>`;
       el.querySelector('img').src = 'data:image/jpeg;base64,' + p.b64;
       twoTap(el.querySelector('button'), '?', () => { pages.splice(k, 1); pdfCache = null; paint(); });
+      el.onclick = e => { if (!e.target.closest('button')) svOpen(k); };
       box.appendChild(el);
     });
     $('scAct').hidden = !pages.length;
     $('scGo').textContent = pages.length ? 'Scanner une autre page' : 'Scanner la page';
   };
+  // Page en grand : pincer pour zoomer, glisser pour se déplacer, double appui = ×2,5 ou retour ; glisser de côté = page suivante
+  const sv = { k: 0, z: 1, x: 0, y: 0, pts: new Map(), start: null, tap: 0 };
+  const svImg = $('svImg'), svBox = $('svBox');
+  const svApply = () => {
+    const W = svBox.clientWidth, H = svBox.clientHeight, f = svImg.naturalWidth ? Math.min(W / svImg.naturalWidth, H / svImg.naturalHeight) : 1;
+    const mx = Math.max(0, (svImg.naturalWidth * f * sv.z - W) / 2), my = Math.max(0, (svImg.naturalHeight * f * sv.z - H) / 2);
+    sv.x = clamp(sv.x, -mx, mx); sv.y = clamp(sv.y, -my, my);
+    svImg.style.transform = `translate(${sv.x}px,${sv.y}px) scale(${sv.z})`;
+  };
+  // Zoom en gardant le point touché (px, py, mesurés depuis le centre) sous le doigt
+  const svZoom = (z, px, py, from = sv) => {
+    z = clamp(z, 1, 8);
+    const r = z / from.z; sv.x = px - (px - from.x) * r; sv.y = py - (py - from.y) * r; sv.z = z;
+  };
+  const svShow = k => {
+    sv.k = k; sv.z = 1; sv.x = sv.y = 0; sv.pts.clear(); sv.start = null;
+    svImg.src = 'data:image/jpeg;base64,' + pages[k].b64; svImg.style.transform = '';
+    $('svTitle').textContent = pages.length > 1 ? `Page ${k + 1} sur ${pages.length}` : 'Page 1';
+    $('svNav').hidden = pages.length < 2; $('svPrev').disabled = k === 0; $('svNext').disabled = k === pages.length - 1;
+  };
+  const svOpen = k => { $('scView').classList.add('on'); svShow(k); };
+  $('svClose').onclick = () => $('scView').classList.remove('on');
+  $('svPrev').onclick = () => { if (sv.k > 0) svShow(sv.k - 1); };
+  $('svNext').onclick = () => { if (sv.k < pages.length - 1) svShow(sv.k + 1); };
+  const svMid = () => {
+    const b = svBox.getBoundingClientRect(), P = [...sv.pts.values()], n = P.length;
+    return { x: P.reduce((a, p) => a + p.x, 0) / n - b.left - b.width / 2, y: P.reduce((a, p) => a + p.y, 0) / n - b.top - b.height / 2,
+      d: n > 1 ? Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y) : 0 };
+  };
+  const svGrab = () => { sv.start = sv.pts.size ? Object.assign(svMid(), { z: sv.z, ox: sv.x, oy: sv.y }) : null; };
+  svBox.onpointerdown = e => {
+    try { svBox.setPointerCapture(e.pointerId); } catch (_) { }
+    if (!sv.pts.size) sv.g = { x: e.clientX, y: e.clientY, t: e.timeStamp, multi: false };
+    sv.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (sv.pts.size > 1) sv.g.multi = true;
+    svGrab();
+  };
+  svBox.onpointermove = e => {
+    if (!sv.pts.has(e.pointerId)) return;
+    sv.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const m = svMid(), s = sv.start;
+    if (sv.pts.size > 1 && s.d) svZoom(s.z * m.d / s.d, s.x, s.y, { x: s.ox, y: s.oy, z: s.z });
+    else { sv.x = s.ox; sv.y = s.oy; }
+    sv.x += m.x - s.x; sv.y += m.y - s.y;
+    svApply();
+  };
+  const svUp = e => {
+    if (!sv.pts.delete(e.pointerId)) return;
+    if (sv.pts.size) { svGrab(); return; }
+    const g = sv.g, dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (e.type !== 'pointerup' || g.multi) return;
+    if (Math.hypot(dx, dy) < 10) {
+      if (e.timeStamp - sv.tap < 320) {
+        sv.tap = 0;
+        const b = svBox.getBoundingClientRect();
+        if (sv.z > 1.05) { sv.z = 1; sv.x = sv.y = 0; } else svZoom(2.5, e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2);
+        svApply();
+      } else sv.tap = e.timeStamp;
+    } else if (sv.z <= 1.05 && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) (dx < 0 ? $('svNext') : $('svPrev')).click();
+  };
+  svBox.onpointerup = svUp; svBox.onpointercancel = svUp;
+  window.addEventListener('resize', () => { if ($('scView').classList.contains('on')) svApply(); });
   $('scGo').onclick = () => {
     const id = ++scSeq;
     $('scGo').disabled = true; $('scGo').textContent = 'Scan en cours…';
