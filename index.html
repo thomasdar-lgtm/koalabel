@@ -119,6 +119,16 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .noff b{font-size:14px;white-space:nowrap}
 .noffbar{display:flex;gap:8px;margin-top:8px;align-items:center}
 .noffbar .nchip{flex:none}
+.sc2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.scgo{width:100%;padding:14px;font-size:16px}
+.scpages{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
+.scpages .pg{position:relative;background:#fff;border-radius:6px;overflow:hidden;aspect-ratio:210/297;display:flex;align-items:center;justify-content:center}
+.scpages img{width:100%;height:100%;object-fit:contain}
+.scpages .pg span{position:absolute;left:6px;bottom:6px;background:#00071acc;color:#fff;font-size:12px;font-weight:700;border-radius:6px;padding:2px 6px}
+.scpages .pg button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:13px;border:0;background:var(--red);color:#fff;font-weight:900;cursor:pointer}
+.scact{display:flex;flex-wrap:wrap;gap:8px}
+.scact[hidden]{display:none}
+.scact .btn{flex:1 1 30%}
 .stbody{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
 .stx{color:var(--mut);font-size:13px;line-height:1.4;margin:0}
 .stin{width:100%;font:inherit;font-size:15px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px}
@@ -215,6 +225,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
   </div>
   <button class="btn nopen" id="openNiim" hidden>Petite étiquette Niimbot</button>
   <button class="btn nopen" id="openDocs" hidden>Imprimer un document A4 (Epson)</button>
+  <button class="btn nopen" id="openScan" hidden>Scanner (Epson)</button>
   <div class="status" id="status"></div>
   <div class="grid" id="grid"></div>
 </main>
@@ -228,6 +239,25 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <div class="line"><span>Recadrages mémorisés</span><span id="presets" class="hint"></span></div>
     <div class="line" id="scanLine" hidden><span>Scanner (Epson)</span><button class="btn s" id="openScanTest">Tester le scan</button></div>
     <div class="line"><span>Application</span><button class="btn s" id="reloadApp">Recharger l'app</button></div>
+  </div>
+</div>
+
+<div class="modal" id="scan">
+  <div class="mhead"><b>Scanner</b><button class="btn s" id="closeScan" aria-label="Fermer">✕</button></div>
+  <div class="stbody">
+    <div class="ngrid sc2">
+      <label><span>Couleur</span><select id="scColor"><option value="1">Couleur</option><option value="0">Noir et blanc (gris)</option></select></label>
+      <label><span>Qualité</span><select id="scDpi"><option value="150">Rapide</option><option value="300">Normale</option><option value="600">Très fine (lent)</option></select></label>
+    </div>
+    <button class="btn y scgo" id="scGo">Scanner la page</button>
+    <div class="nerr" id="scSt"></div>
+    <div class="scpages" id="scPages"></div>
+    <div class="scact" id="scAct" hidden>
+      <button class="btn" id="scSave">Enregistrer</button>
+      <button class="btn" id="scShare">Partager</button>
+      <button class="btn" id="scPrint">Imprimer</button>
+      <button class="btn s" id="scNew">Tout effacer</button>
+    </div>
   </div>
 </div>
 
@@ -328,7 +358,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.4';
+const APP_VERSION = '1.8.5';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1442,7 +1472,7 @@ async function autoPrintShared(files) {
 window.__koaBack = () => {
   if (ed.it) { closeEditor(); return true; }
   if (view.rec) { closeViewer(); return true; }
-  for (const id of ['scanTest', 'niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
+  for (const id of ['scan', 'scanTest', 'niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
   return false;
 };
 
@@ -1996,6 +2026,60 @@ function renderPresets() {
 }
 
 $('openSet').onclick = () => $('settings').classList.add('on');
+// Scanner (eSCL, imprimante Epson en Wi-Fi) : pages scannées puis PDF à enregistrer, partager ou imprimer
+if (NATIVE && typeof NATIVE.scanPage === 'function') {
+  const LS_SCAN = 'koalabel.scan.v1';
+  const sc = Object.assign({ color: '1', dpi: '300' }, lsGet(LS_SCAN, {}));
+  let pages = [], scSeq = 0, pdfSeq = 0, pdfCache = null;
+  $('openScan').hidden = false;
+  $('scColor').value = sc.color; $('scDpi').value = sc.dpi;
+  const keep = () => { sc.color = $('scColor').value; sc.dpi = $('scDpi').value; lsSet(LS_SCAN, sc); };
+  $('scColor').onchange = keep; $('scDpi').onchange = keep;
+  $('openScan').onclick = () => $('scan').classList.add('on');
+  $('closeScan').onclick = () => $('scan').classList.remove('on');
+  const paint = () => {
+    const box = $('scPages'); box.innerHTML = '';
+    pages.forEach((p, k) => {
+      const el = document.createElement('div'); el.className = 'pg';
+      el.innerHTML = `<img alt=""><span>${k + 1}</span><button aria-label="Retirer la page">✕</button>`;
+      el.querySelector('img').src = 'data:image/jpeg;base64,' + p.b64;
+      twoTap(el.querySelector('button'), '?', () => { pages.splice(k, 1); pdfCache = null; paint(); });
+      box.appendChild(el);
+    });
+    $('scAct').hidden = !pages.length;
+    $('scGo').textContent = pages.length ? 'Scanner une autre page' : 'Scanner la page';
+  };
+  $('scGo').onclick = () => {
+    const id = ++scSeq;
+    $('scGo').disabled = true; $('scGo').textContent = 'Scan en cours…';
+    $('scSt').textContent = ''; $('scSt').classList.remove('ok');
+    NATIVE.scanPage(id, $('scColor').value === '1', +$('scDpi').value);
+  };
+  window.__koaScan = (id, err, b64, dpi) => {
+    if (id !== scSeq) return;
+    $('scGo').disabled = false;
+    if (err) { $('scSt').textContent = err; paint(); return; }
+    pages.push({ b64, dpi }); pdfCache = null; paint();
+    setTimeout(() => $('scPages').lastElementChild && $('scPages').lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
+  };
+  const pdfCbs = {};
+  window.__koaScanPdf = (id, err, b64) => { const c = pdfCbs[id]; delete pdfCbs[id]; if (c) c(err, b64); };
+  const makePdf = () => pdfCache ? Promise.resolve(pdfCache) : new Promise((res, rej) => {
+    const id = ++pdfSeq;
+    pdfCbs[id] = (err, b64) => err ? rej(new Error(err)) : res(pdfCache = b64);
+    NATIVE.scanPdf(id, JSON.stringify(pages));
+  });
+  const scName = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `Scan ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}h${z(d.getMinutes())}.pdf`; };
+  const act = (btn, f) => async () => {
+    const t = btn.textContent; btn.disabled = true; btn.textContent = '…';
+    try { f(await makePdf()); } catch (e) { $('scSt').textContent = e.message; }
+    finally { btn.disabled = false; btn.textContent = t; }
+  };
+  $('scSave').onclick = act($('scSave'), b => NATIVE.save(b, scName()));
+  $('scShare').onclick = act($('scShare'), b => NATIVE.share(b, scName()));
+  $('scPrint').onclick = act($('scPrint'), b => NATIVE.printPdf(b, scName()));
+  twoTap($('scNew'), 'Effacer ?', () => { pages = []; pdfCache = null; $('scSt').textContent = ''; paint(); });
+}
 // Test du scan (imprimante Epson en Wi-Fi) : rapport à copier
 if (NATIVE && typeof NATIVE.scanProbe === 'function') {
   $('scanLine').hidden = false;

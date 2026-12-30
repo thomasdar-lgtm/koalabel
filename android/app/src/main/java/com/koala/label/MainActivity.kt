@@ -501,6 +501,42 @@ class MainActivity : ComponentActivity() {
             cm.setPrimaryClip(android.content.ClipData.newPlainText("KoaLabel", t))
         }
 
+        // Scan (eSCL) : une page → JPEG en base64 ; PDF de plusieurs pages ; impression du PDF
+        @JavascriptInterface
+        fun scanPage(id: Int, color: Boolean, dpi: Int) {
+            thread {
+                try {
+                    val (jpg, d) = ScanEscl.scan(this@MainActivity, color, dpi)
+                    js("__koaScan($id, null, ${JSONObject.quote(Base64.encodeToString(jpg, Base64.NO_WRAP))}, $d)")
+                } catch (e: Exception) {
+                    if (e !is ScanEscl.Fail) ScanEscl.forget(this@MainActivity)   // adresse changée ? on recherchera au prochain scan
+                    val msg = if (e is ScanEscl.Fail) e.message ?: "Scan impossible" else "Scan impossible : ${e.javaClass.simpleName} ${e.message ?: ""}"
+                    js("__koaScan($id, ${JSONObject.quote(msg)}, null, 0)")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun scanPdf(id: Int, json: String) {
+            thread {
+                try {
+                    val a = JSONArray(json)
+                    val pages = (0 until a.length()).map { a.getJSONObject(it).let { o -> Base64.decode(o.getString("b64"), Base64.DEFAULT) to o.getInt("dpi") } }
+                    val pdf = ScanEscl.toPdf(pages)
+                    js("__koaScanPdf($id, null, ${JSONObject.quote(Base64.encodeToString(pdf, Base64.NO_WRAP))})")
+                } catch (e: Exception) { js("__koaScanPdf($id, ${JSONObject.quote("PDF impossible : ${e.message}")}, null)") }
+            }
+        }
+
+        @JavascriptInterface
+        fun printPdf(b64: String, name: String) {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            runOnUiThread {
+                runCatching { DocPrint.print(this@MainActivity, listOf(DocPrint.Doc(name, "application/pdf", bytes))) }
+                    .onFailure { toast("Impression impossible : ${it.message}") }
+            }
+        }
+
         @JavascriptInterface
         fun printDocs() = runOnUiThread { pickDocs.launch(arrayOf("application/pdf", "image/*")) }
 
