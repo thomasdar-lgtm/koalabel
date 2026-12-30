@@ -488,6 +488,20 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun scanProbe(id: Int, ip: String) {
+            thread {
+                val r = ScanProbe.run(this@MainActivity, ip)
+                js("window.__koaScanProbe && __koaScanProbe($id, ${JSONObject.quote(r)})")
+            }
+        }
+
+        @JavascriptInterface
+        fun copyText(t: String) = runOnUiThread {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("KoaLabel", t))
+        }
+
+        @JavascriptInterface
         fun printDocs() = runOnUiThread { pickDocs.launch(arrayOf("application/pdf", "image/*")) }
 
         @JavascriptInterface

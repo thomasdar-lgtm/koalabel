@@ -119,6 +119,10 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 .noff b{font-size:14px;white-space:nowrap}
 .noffbar{display:flex;gap:8px;margin-top:8px;align-items:center}
 .noffbar .nchip{flex:none}
+.stbody{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.stx{color:var(--mut);font-size:13px;line-height:1.4;margin:0}
+.stin{width:100%;font:inherit;font-size:15px;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px}
+.stout{white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.4;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0;min-height:60px;color:var(--txt)}
 .noffbar small{color:var(--mut);font-size:12px;line-height:1.3}
 #niim .mfoot{flex-wrap:nowrap}
 #nConn{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -222,7 +226,18 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <div class="line" id="autoLine" hidden><label class="chk" for="autoPrint">Impression automatique des bordereaux partagés</label><input type="checkbox" id="autoPrint" class="chk"></div>
     <div class="line" id="kcLine" hidden><label class="chk" for="kcOn">Ajouter les envois à Koalacolis</label><input type="checkbox" id="kcOn" class="chk"></div>
     <div class="line"><span>Recadrages mémorisés</span><span id="presets" class="hint"></span></div>
+    <div class="line" id="scanLine" hidden><span>Scanner (Epson)</span><button class="btn s" id="openScanTest">Tester le scan</button></div>
     <div class="line"><span>Application</span><button class="btn s" id="reloadApp">Recharger l'app</button></div>
+  </div>
+</div>
+
+<div class="modal" id="scanTest">
+  <div class="mhead"><b>Test du scan</b><button class="btn s" id="closeScanTest" aria-label="Fermer">✕</button></div>
+  <div class="stbody">
+    <p class="stx">L'imprimante doit être allumée, sur le même Wi-Fi que le téléphone. Le test dure une vingtaine de secondes et ne change rien sur l'imprimante.</p>
+    <input id="scanIp" class="stin" placeholder="Adresse IP de l'imprimante (facultatif)" inputmode="decimal" autocomplete="off">
+    <div class="noffbar"><button class="btn y" id="scanGo">Lancer le test</button><button class="btn s" id="scanCopy" hidden>Copier le rapport</button></div>
+    <pre class="stout" id="scanOut"></pre>
   </div>
 </div>
 
@@ -313,7 +328,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.3';
+const APP_VERSION = '1.8.4';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1427,7 +1442,7 @@ async function autoPrintShared(files) {
 window.__koaBack = () => {
   if (ed.it) { closeEditor(); return true; }
   if (view.rec) { closeViewer(); return true; }
-  for (const id of ['niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
+  for (const id of ['scanTest', 'niim', 'settings', 'hist']) if ($(id).classList.contains('on')) { $(id).classList.remove('on'); return true; }
   return false;
 };
 
@@ -1981,6 +1996,24 @@ function renderPresets() {
 }
 
 $('openSet').onclick = () => $('settings').classList.add('on');
+// Test du scan (imprimante Epson en Wi-Fi) : rapport à copier
+if (NATIVE && typeof NATIVE.scanProbe === 'function') {
+  $('scanLine').hidden = false;
+  let scanSeq = 0;
+  $('openScanTest').onclick = () => { $('settings').classList.remove('on'); $('scanTest').classList.add('on'); };
+  $('closeScanTest').onclick = () => $('scanTest').classList.remove('on');
+  $('scanGo').onclick = () => {
+    const id = ++scanSeq;
+    $('scanGo').disabled = true; $('scanGo').textContent = 'Recherche…'; $('scanCopy').hidden = true;
+    $('scanOut').textContent = 'Recherche de l\'imprimante sur le Wi-Fi…';
+    NATIVE.scanProbe(id, $('scanIp').value.trim());
+  };
+  window.__koaScanProbe = (id, text) => {
+    if (id !== scanSeq) return;
+    $('scanOut').textContent = text; $('scanGo').disabled = false; $('scanGo').textContent = 'Relancer le test'; $('scanCopy').hidden = false;
+  };
+  $('scanCopy').onclick = () => { NATIVE.copyText($('scanOut').textContent); $('scanCopy').textContent = 'Copié ✓'; setTimeout(() => $('scanCopy').textContent = 'Copier le rapport', 1500); };
+}
 $('closeSet').onclick = () => $('settings').classList.remove('on');
 $('settings').onclick = e => { if (e.target === $('settings')) $('settings').classList.remove('on'); };
 const drop = $('drop'), fileIn = $('file');
