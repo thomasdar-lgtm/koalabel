@@ -210,6 +210,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
     <input type="file" id="file" accept="application/pdf,.pdf,image/*" multiple hidden>
   </div>
   <button class="btn nopen" id="openNiim" hidden>Petite étiquette Niimbot</button>
+  <button class="btn nopen" id="openDocs" hidden>Imprimer un document A4 (Epson)</button>
   <div class="status" id="status"></div>
   <div class="grid" id="grid"></div>
 </main>
@@ -312,7 +313,7 @@ main{flex:1;min-height:0;width:100%;max-width:1100px;margin:0 auto;padding:0 16p
 <script src="lib/qrcode.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '1.8.2';
+const APP_VERSION = '1.8.3';
 // Appli Android (APK) : la page tourne dans une WebView et parle au téléphone via KoaNative
 const NATIVE = window.KoaNative || null;
 
@@ -1900,6 +1901,7 @@ if (NATIVE && typeof NATIVE.niimPrint === 'function') {
   $('nQrText').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); qrOk(); } };
   niimShowImg();
   $('nSize').onchange = e => { niim.fmt.size = +e.target.value; niimSave(); niimPaint(); };
+  if (NATIVE && NATIVE.printDocs) { $('openDocs').hidden = false; $('openDocs').onclick = () => NATIVE.printDocs(); }
   $('openNiim').onclick = () => {
     $('niim').classList.add('on'); niimPaint(); niimRenderRecent();
     try {

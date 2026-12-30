@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
         fileCb?.onReceiveValue(uris.toTypedArray()); fileCb = null
     }
 
+    // « Imprimer un document » : choix de PDF / images puis fenêtre d'impression d'Android
+    private val pickDocs = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) printUris(uris, null)
+    }
+
     private var afterPerms: ((Boolean) -> Unit)? = null
     private val askPerms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         afterPerms?.invoke(res.values.all { it }); afterPerms = null
@@ -191,10 +196,17 @@ class MainActivity : ComponentActivity() {
                         else i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
                 if (u != null) uris += u
             }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                val l = if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                        else i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+                if (l != null) uris += l
+            }
             Intent.ACTION_VIEW -> i.data?.let { uris += it }
         }
         if (uris.isEmpty()) return
         i.action = Intent.ACTION_MAIN   // ne pas réimporter au retour dans l'appli
+        if (i.component?.className?.endsWith(".PrintDocs") == true) { printUris(uris, i.type); return }
         thread {
             for (u in uris) runCatching {
                 var bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
@@ -270,6 +282,26 @@ class MainActivity : ComponentActivity() {
      * (l'étiquette fait 800 × 1200 points). Les photos HEIC ou très grandes sont décodées ici,
      * remises à l'endroit (EXIF) et réduites.
      */
+    // Lit les fichiers puis ouvre la fenêtre d'impression d'Android (imprimante Wi-Fi : Epson…)
+    private fun printUris(uris: List<Uri>, type: String?) {
+        thread {
+            val docs = mutableListOf<DocPrint.Doc>()
+            for (u in uris) runCatching {
+                val bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
+                val mime = sniff(bytes) ?: contentResolver.getType(u) ?: type ?: ""
+                var name = "document"
+                contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) name = c.getString(0)
+                }
+                if (mime == "application/pdf" || mime.startsWith("image/")) docs += DocPrint.Doc(name, mime, bytes)
+            }
+            if (docs.isEmpty()) { toast("Seuls les PDF et les images s'impriment"); return@thread }
+            runOnUiThread {
+                runCatching { DocPrint.print(this, docs) }.onFailure { toast("Impression impossible : ${it.message}") }
+            }
+        }
+    }
+
     private fun prepareImage(bytes: ByteArray, mime: String): Pair<ByteArray, String> {
         val max = 2400
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -454,6 +486,9 @@ class MainActivity : ComponentActivity() {
             val list = synchronized(pending) { val l = pending.toList(); pending.clear(); l }
             return if (list.isEmpty()) "" else JSONArray(list).toString()
         }
+
+        @JavascriptInterface
+        fun printDocs() = runOnUiThread { pickDocs.launch(arrayOf("application/pdf", "image/*")) }
 
         @JavascriptInterface
         fun checkUpdate() = this@MainActivity.checkUpdate(true)
